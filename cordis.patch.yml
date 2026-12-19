@@ -1,0 +1,4 @@
+- insert:
+    - id: eminence
+      name: dsh-eminence
+      config: {}

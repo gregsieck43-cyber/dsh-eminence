@@ -1,0 +1,101 @@
+export function chatPrefix({name,text}){return `你：${text}\n\n${name}：`;}
+function chatKey(n){return 'shadow-room:chat:v1:'+n;}
+function snapshot({sessionId,history=[],archives=[]}){return JSON.stringify({sessionId,history,archives});}
+export function readChats(names){
+  return Object.fromEntries(names.map(n=>{
+    try{
+      const raw=window.localStorage.getItem(chatKey(n));
+      if(raw===null)return [n,{}];
+      const p=JSON.parse(raw);
+      const valid=c=>Array.isArray(c.history)&&c.history.every(pair=>Array.isArray(pair)&&pair.length===2&&pair.every(v=>typeof v==='string'))&&(typeof c.sessionId==='string'||(!c.sessionId&&!c.history.length));
+      if(!valid(p)||!p.archives.every(valid))throw Error();
+      return [n,JSON.parse(snapshot(p))];
+    }catch{return [n,{unreadable:true}];}
+  }));
+}
+export function saveChats(people,saved){
+  const errors=[];
+  for(const [n,p] of Object.entries(people)){
+    const old=saved.current[n];
+    if(p.unreadable){errors.push(n);continue;}
+    if(old.sessionId===p.sessionId&&old.history===p.history&&old.archives===p.archives)continue;
+    try{
+      const raw=window.localStorage.getItem(chatKey(n));
+      if(raw!==null&&raw!==snapshot(old))throw Error();
+      window.localStorage.setItem(chatKey(n),snapshot(p));
+      saved.current={...saved.current,[n]:p};
+    }catch{errors.push(n);}
+  }
+  return errors.join('、');
+}
+export function switchChat(p,index=-1){
+  const archives=[...(p.archives||[])];
+  const next=index<0?{}:archives.splice(index,1)[0];
+  if(p.sessionId)archives.unshift({sessionId:p.sessionId,history:p.history||[]});
+  return {sessionId:next.sessionId,history:next.history||[],archives};
+}
+export async function continueInDSH(ctx,input){
+  const ui=ctx.get('uiWorkspace');
+  if(!ui)throw Error('DSH 会话导航不可用');
+  const {commands}=ctx.remote;
+  const current=ui.selection?.getSnapshot()?.sessionId;
+  const items=ui.workspaces?.list.getSnapshot().items||[];
+  const workspace=items.find(w=>w.sessionIds.includes(current))||(items.length===1?items[0]:null);
+  if(!workspace?.workspaceId)throw Error('请先在目标工作区打开一个 DSH 会话，再续聊。');
+  const {sourceId,...payload}=input;
+  if(!sourceId)throw Error('找不到原角色会话');
+  const loaded=await commands.execute(sourceId,'/shadow-import-history '+JSON.stringify({...payload,workspaceId:workspace.workspaceId}),[]);
+  const result=loaded.ok&&loaded.value?.result;
+  if(result?.kind!=='success'||!result.text)throw Error(result?.text||'历史导入失败，请重启 DSH 后重试');
+  const sessionId=result.text;
+  await ui.sessions.refresh().catch(()=>{});
+  ui.openSession(sessionId);
+  return sessionId;
+}
+export async function sendIsolated(remote,sessionId,payload,remember){
+  if(!sessionId){
+    const created=await remote.session.create({});
+    if(!created.ok||!created.value?.sessionId)return null;
+    sessionId=created.value.sessionId;
+    remember(sessionId);
+  }
+  return remote.commands.execute(sessionId,'/shadow-chat '+JSON.stringify(payload),[]);
+}
+
+export function scene(data,name,state={},now=Date.now()){
+  const s=room(data,now);
+  const activity=s.activities.find(r=>r.name===(name==='希德·卡盖诺'?'暗影':name));
+  const manual=state.manual?.trim()||'';
+  const label=manual||activity?.label||'';
+  const key=JSON.stringify([s.time.slice(0,10),name,manual,activity?.range,label]);
+  const sleeping=/睡觉|睡眠|午睡|入睡|熟睡|睡着|小睡|补觉|打盹|^睡$/.test(label)&&!/(没睡|不睡|睡醒|睡不着|起床)/.test(label);
+  const tired=sleeping&&state.wake===key;
+  return {key,time:s.time,label,range:manual?'':activity?.range,tired,ask:sleeping&&!tired};
+}
+
+export function room(data, now = Date.now(), custom = []) {
+  const time = new Date(+now + 8 * 3600000).toISOString();
+  const hour = Number(time.slice(11,13));
+  const today = Date.parse(time.slice(0,10)+'T00:00:00Z');
+  const activities = data.timeline.characters.map(name => {
+    const slots = data.timeline.grid[name] || [];
+    let a = hour, b = hour + 1;
+    while (a && slots[a-1] === slots[hour]) a--;
+    while (b < 24 && slots[b] === slots[hour]) b++;
+    const fmt = n => String(n).padStart(2,'0')+':00';
+    return {name, label:slots[hour] || '', range:slots[hour] ? fmt(a)+'–'+fmt(b) : ''};
+  }).filter(r=>r.label.trim());
+  const birthdays = [...data.birthdays,...custom].filter(valid).map(row => {
+    let year = Number(time.slice(0,4)), next;
+    do { next = Date.UTC(year++,row.month-1,row.day); }
+    while (next < today || new Date(next).getUTCDate() !== row.day);
+    return {...row, days:(next-today)/86400000};
+  }).sort((a,b)=>a.days-b.days);
+  return {time:time.slice(0,16).replace('T',' '), activities, birthdays};
+}
+
+export function valid(r) {
+  return !!r && typeof r.name==='string' && !!r.name.trim() && r.name.length<=64 &&
+    Number.isInteger(r.month) && r.month>=1 && r.month<=12 && Number.isInteger(r.day) &&
+    r.day>=1 && r.day<=new Date(Date.UTC(2000,r.month,0)).getUTCDate();
+}

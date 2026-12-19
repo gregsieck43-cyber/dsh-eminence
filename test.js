@@ -1,0 +1,117 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {apply,reply} from './index.js';
+import {room,valid,scene,sendIsolated} from './core.js';
+const read=f=>readFileSync(new URL(f,import.meta.url),'utf8');
+const d=JSON.parse(read('data.json'));
+assert.equal(d.birthdays.length,39);
+assert(d.birthdays.every(valid));
+assert.equal(d.timeline.characters.length,8);
+for(let h=0;h<24;h++){
+  const s=room(d,Date.UTC(2026,11,19,h-8,59));
+  assert.deepEqual(s.activities.map(r=>r.name),d.timeline.characters.filter(n=>d.timeline.grid[n][h]?.trim()));
+  for(const r of s.activities)assert.equal(r.label,d.timeline.grid[r.name][h]);
+}
+const leap={name:'测试',month:2,day:29};
+assert(!valid({...leap,day:30}));
+assert(!valid({...leap,name:' '}));
+const days=t=>room(d,Date.parse(t),[leap]).birthdays.find(r=>r.name==='测试').days;
+assert.equal(days('2028-02-28T15:59Z'),1);
+assert.equal(days('2028-02-28T16:00Z'),0);
+assert.equal(days('2028-02-29T16:00Z'),1460);
+assert.equal(room(d,Date.parse('2026-12-31T16:00Z')).birthdays[0].days,9);
+let tool,cmd;apply({tools:{register:t=>tool=t},commands:{register:c=>cmd=c}});
+assert.doesNotMatch(await tool.execute({view:'now'}),/伽马|伊普西龙|暂无记录/);
+assert.match(await tool.execute({view:'birthdays'}),/1\/10 暗影/);
+const pkg=JSON.parse(read('package.json'));
+assert.equal(pkg.name,'dsh-eminence');
+assert.equal(pkg.private,undefined);
+assert.equal(pkg.dsh.bundle.patch,'./cordis.patch.yml');
+assert.match(read('cordis.patch.yml'),/name: dsh-eminence/);
+assert.match(read('client.js'),/id:'dsh-eminence'/);
+assert.doesNotMatch(read('client.js')+read('panel.js')+read('cordis.patch.yml')+read('package.json'),/@local\/shadow-room|dsh-shadow-room/);
+assert.equal(d.birthdays.find(r=>r.name==='伊奥塔').profile_ref,undefined);
+for(const file of pkg.files.filter(f=>!f.includes('*')&&!['locale'].includes(f)))assert(read(file));
+for(const lang of ['en','zh'])assert(JSON.parse(read(`locale/${lang}.json`)).meta.title);
+const cards=JSON.parse(read('cards.json'));
+assert.equal(cards.length,18);
+assert(read('client.js').includes(JSON.stringify({...d,names:cards.slice(1).map(c=>c.name)})));
+const at=h=>Date.UTC(2026,11,19,h-8,5);
+const name='阿尔法',sleep=scene(d,name,{},at(2));
+assert(sleep.ask&&scene(d,'希德·卡盖诺',{},at(4)).ask);
+assert(!scene(d,'雪莉',{},at(2)).ask);
+assert(!scene(d,name,{manual:'休息'},at(2)).ask);
+assert(scene(d,'雪莉',{manual:'午睡'},at(2)).ask);
+assert(scene(d,name,{wake:sleep.key},at(3)).tired);
+assert(!scene(d,name,{wake:sleep.key},at(4)).tired);
+assert(scene(d,name,{wake:sleep.key},at(26)).ask);
+const agent={session:{header:{},requestHeader:()=>undefined,id:'test'},options:{provider:'test',model:'test'}};
+let request;
+const ctx={llm:{async *stream(options){request=options;yield {type:'text-delta',text:'你好'};yield {type:'finish',reason:{kind:'stop'}};}}};
+const input={name,text:'你好'};
+await assert.rejects(reply(ctx,agent,input,null,at(2)),/确认/);assert(!request);
+assert.equal(await reply(ctx,agent,{...input,wake:sleep.key},null,at(2)),'你好');
+assert(request.system.includes(cards[0].prompt)&&request.system.includes(cards[2].prompt)&&request.system.includes('疲惫'));
+await reply(ctx,agent,{...input,history:[['你好','早安']],manual:'整理书架'},null,at(2));
+assert(request.system.includes('整理书架'));assert.equal(request.messages.length,3);
+assert.deepEqual(request.messages[1].source,{kind:'model',provider:'test',model:'test'});
+await reply(ctx,agent,{...input,history:[['记住42','好'],['刚才的数字','42']]},null,at(12));
+assert.deepEqual(request.messages.map(m=>m.role),['user','assistant','user','assistant','user']);
+for(const m of request.messages.filter(m=>m.role==='assistant'))assert.equal(m.source.kind,'model');
+for(const card of cards.slice(1)){
+  await reply(ctx,agent,{name:card.name,text:'你好',manual:'喝茶'},null,at(12));
+  assert(request.system.includes(card.prompt));
+}
+assert.equal(cmd.name,'shadow-chat');
+const ids={},calls=[];
+let serial=0;
+const remote={session:{async create(opts){assert.deepEqual(opts,{});return {ok:true,value:{sessionId:'new-'+ ++serial}};}},commands:{async execute(id){calls.push(id);return {ok:true};}}};
+for(const who of ['阿尔法','贝塔','阿尔法'])await sendIsolated(remote,ids[who],{name:who},id=>ids[who]=id);
+remote.session.create=async()=>({ok:false});
+assert.equal(await sendIsolated(remote,null,{},()=>assert.fail()),null);
+assert.deepEqual(calls,['new-1','new-2','new-1']);
+ctx.llm.listProviders=()=>[{id:'alternate'}];
+await reply(ctx,agent,{...input,route:['alternate','model-b']},null,at(12));
+assert.equal(request.provider,'alternate');assert.equal(request.model,'model-b');
+assert.deepEqual(agent.options,{provider:'test',model:'test'});
+const blank={session:{id:'empty',header:{}}};
+await reply(ctx,blank,{...input,route:['alternate','model-b']},null,at(12));assert.equal(request.model,'model-b');
+await assert.rejects(reply(ctx,blank,input,null,at(12)),/没有默认模型/);
+await reply(ctx,{session:{id:'routed',requestHeader:()=>({config:{provider:'p',model:'routed'}})}},input,null,at(12));assert.equal(request.model,'routed');
+await reply(ctx,agent,input,null,at(12));assert.equal(request.model,'test');
+console.log('PASS: isolated sessions, fail closed, per-request model selection');
+import {continueInDSH} from './core.js';
+const registered=new Map();
+let stored,opened,attached,disposed,refreshed;
+apply({commands:{register:c=>registered.set(c.name,c)},tools:{register(){}},
+  workspaceRegistry:{get:id=>id==='here'?{path:'project',attachSession:async id=>{assert.ok(disposed);attached=id}}:null},
+  sessionData:{create:async(header,{seed})=>stored={header,seed}},
+  agents:{createFromData:async data=>{assert.equal(data,stored);return {dispose(){disposed=true}}}}});
+const ui={selection:{getSnapshot:()=>({sessionId:'current'})},
+  workspaces:{list:{getSnapshot:()=>({items:[{workspaceId:'other',sessionIds:[]},{workspaceId:'here',sessionIds:['current']}]})}},
+  sessions:{refresh:async()=>{assert.ok(attached);refreshed=true}},
+  openSession:id=>{assert.ok(refreshed);opened=id}};
+const bridge={get:()=>ui,remote:{commands:{async execute(id,line){
+  assert.equal(id,'original');const [cmd,...rest]=line.split(' ');
+  const result=await registered.get(cmd.slice(1)).handler({rawInput:rest.join(' ')});
+  return {ok:true,value:{result}};
+}}}};
+const transcript=Array.from({length:15},(_,i)=>['问题 '+i,'回答 '+i+'\n第二行']);
+const importInput={sourceId:'original',name,history:transcript};
+await continueInDSH(bridge,importInput);
+assert.equal(opened,stored.header.id);assert.equal(attached,opened);
+assert.equal(stored.header.cwd,'project');
+const events=stored.seed;
+assert.ok(events[2].data.message.content[0].text.includes(cards.find(c=>c.name===name).prompt));
+assert.deepEqual(events.map(e=>e.seq),events.map((_,i)=>i));
+assert.deepEqual(events.filter(e=>['user/message','assistant/message'].includes(e.type)).map(e=>(e.data.message||e.data).content[0].text),transcript.flat());
+assert.equal(events.filter(e=>e.type==='turn/end'&&e.data.reason.kind==='completed').length,15);
+assert.equal(events.at(-1).type,'turn/end');
+assert.ok(!events.some(e=>e.type.startsWith('inbox/')));
+opened=null;await assert.rejects(continueInDSH(bridge,{...importInput,history:[]}));assert.equal(opened,null);
+ui.selection.getSnapshot=()=>({});
+await assert.rejects(continueInDSH(bridge,importInput),/工作区/);
+console.log('PASS: 15 completed native turns, full transcript, persona, workspace, no generation');
+console.log('PASS: 17 cards, sleep gate, tired expiry, activity override, history, simulated model');
+console.log('PASS: calendar, 192 slots, leap day, midnight, host tool, package');
+

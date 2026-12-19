@@ -1,0 +1,125 @@
+window.__ModuleLoader__.load({id:'dsh-eminence',factory(require){
+  const {createElement:h,useState,useEffect,useRef}=require('react');
+  const key='shadow-room.personal.v1';
+  const zh={title:'影实',calendar:'生日表',now:'看看影实角色在干什么',today:'今天生日',soon:'明天生日',days:'天后',empty:'暂无记录',close:'关闭',add:'添加',edit:'编辑',remove:'删除',cancel:'取消',save:'保存',name:'角色名',date:'月-日',clock:'北京时间',local:'仅保存在此浏览器 · 日期如 01-10',lead:'提前一天提醒',invalid:'请检查角色名和日期（MM-DD）',duplicate:'已有同名同日的角色',error:'无法读取或保存本地数据，未覆盖原记录',confirm:'确认删除？',stale:'记录已变更，请重新编辑'};
+  const en={title:'Shadow',calendar:'Birthdays',now:'Current activities',today:'Birthday today',soon:'Birthday tomorrow',days:' days away',empty:'No record',close:'Close',add:'Add',edit:'Edit',remove:'Remove',cancel:'Cancel',save:'Save',name:'Character',date:'MM-DD',clock:'Beijing time',local:'This browser only · use MM-DD',lead:'Also remind one day early',invalid:'Check name and date (MM-DD)',duplicate:'Already on the calendar',error:'Browser storage unavailable or invalid. Nothing overwritten.',confirm:'Remove?',stale:'Data changed. Edit again.'};
+  const date=r=>[r.month,r.day].map(v=>String(v).padStart(2,'0')).join('-');
+  function load(){
+    try {
+      const raw=localStorage.getItem(key);
+      const state=raw===null?{rows:[],lead:true}:JSON.parse(raw);
+      if(Array.isArray(state.rows)&&state.rows.every(r=>valid(r)&&typeof r.id==='string')&&typeof state.lead==='boolean')return {...state,raw};
+    } catch {}
+    return {rows:[],lead:true,failed:true};
+  }
+  Object.assign(zh,{now:'个人房间',next:'下一个生日',track:'全天作息 · 北京时间',todayShort:'今天',manage:'添加角色',hint:'查看此刻活动与生日表'});
+  Object.assign(en,{now:'Personal room',next:'Next birthday',track:'Daily schedule · Beijing time',todayShort:'Today',manage:'Add character',hint:'See activities and birthdays'});
+  const css=`
+  .shadow-toggle-v1,.shadow-room-v1{--gold:#e5cb96;--lilac:#bda7f7;--line:#363143;--muted:#bdb4d0;--well:#15141e;--panel:#1b1925;pointer-events:auto;color-scheme:dark;font:14px/1.55 'Noto Sans SC','Microsoft YaHei',sans-serif;color:#f5f0ff;box-sizing:border-box}
+  .shadow-toggle-v1{position:fixed;z-index:950;right:0;top:43%;transform:translateY(-50%);display:grid;justify-items:center;gap:6px;padding:12px 6px;width:35px;border:1px solid #897056;border-right:0;border-radius:15px 0 0 15px;background:linear-gradient(130deg,#38294d,#171421 80%);box-shadow:-3px 4px 15px #110a233d;cursor:pointer;color:var(--gold);transition:width .18s}
+  .shadow-toggle-v1:hover,.shadow-toggle-v1:focus-visible{width:43px;border-color:var(--gold)}
+  .shadow-toggle-v1 span{writing-mode:vertical-rl;letter-spacing:.2em;font:600 14px SimSun,serif}.shadow-toggle-v1 b{position:absolute;left:-7px;top:-6px;border-radius:12px;background:var(--gold);color:#271e42;min-width:18px;font:700 12px/18px system-ui}
+  .shadow-room-v1{position:fixed;inset:0 14px 0 auto;margin:auto 0;padding:0;width:min(438px,calc(100vw - 28px));max-width:none;max-height:min(760px,88dvh);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#64547e transparent;text-align:left;white-space:normal;border:1px solid #6a577a;border-radius:19px;background:radial-gradient(ellipse at 75% 0,#302344,transparent 55%),#111019;box-shadow:0 16px 60px #07051288}
+  .shadow-room-v1[open]{display:flex;flex-direction:column}.shadow-room-v1::backdrop{background:#09061140}
+  @media(prefers-reduced-motion:no-preference){.shadow-room-v1[open]{animation:sr-arrive .2s ease-out}@keyframes sr-arrive{from{opacity:0;transform:translateX(24px)}}}
+  .shadow-room-v1 *{box-sizing:border-box}.shadow-room-v1 [hidden]{display:none!important}
+  .shadow-room-v1 :is(button,input){font:inherit;color:inherit;background:var(--well);border:1px solid var(--line);padding:5px 10px;border-radius:8px;min-width:0;cursor:pointer}.shadow-room-v1 input{cursor:text;accent-color:var(--lilac)}
+  .shadow-room-v1 :is(button:hover,[aria-pressed=true],button[type=submit]){background:#382d4a;color:var(--gold);border-color:#76628f}.shadow-room-v1 :focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+  .shadow-room-v1 .sr-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 0}.shadow-room-v1 strong{flex:1;overflow-wrap:anywhere}.shadow-room-v1 small,.shadow-room-v1 label{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .shadow-room-v1 header{padding:12px 18px 9px;border-bottom:1px solid var(--line);flex:none}.shadow-room-v1 header strong{font:700 25px SimSun,serif;letter-spacing:.08em;color:var(--gold)}.shadow-room-v1 header button[aria-pressed]{flex:1}.shadow-room-v1 header p{margin:5px 0;color:var(--gold);overflow-wrap:anywhere;max-height:12vh;overflow:auto}
+  .shadow-room-v1 section{padding:12px 18px 18px;overflow:auto;min-height:0;scrollbar-width:thin}.shadow-room-v1 article,.shadow-room-v1 details{margin:0 0 8px;padding:10px 13px;background:var(--panel);border:1px solid var(--line);border-radius:13px}.shadow-room-v1 article .sr-row{padding:0}.shadow-room-v1 article em{font-style:normal;color:var(--lilac)}
+  .shadow-room-v1 .sr-track{position:relative;display:flex;height:7px;margin:9px 0 3px;border-radius:6px;background:var(--well)}.shadow-room-v1 .sr-track i{flex:1}.shadow-room-v1 .sr-track b{position:absolute;top:-3px;height:13px;width:2px;background:var(--gold);box-shadow:0 0 5px var(--gold)}
+  .shadow-room-v1 time,.shadow-room-v1 summary{color:var(--gold);font-variant-numeric:tabular-nums}.shadow-room-v1 summary{cursor:pointer}.shadow-room-v1 .sr-birth{padding:10px 2px;border-bottom:1px solid var(--line)}.shadow-room-v1 .sr-birth button{font-size:12px;padding:3px 6px}.shadow-room-v1 .sr-birth strong{min-width:5em}.shadow-room-v1 [role=alert]{color:var(--gold)}
+  `;
+  function color(v){
+    if(/睡觉|睡眠|午睡|休息/.test(v))return '#425475';
+    if(/特训|训练|任务|ATOMIC|赶稿|实验|办公|减肥/.test(v))return '#735799';
+    if(/吃|餐|宵夜|料理|点心|烹饪|刷毛/.test(v))return '#755b3d';
+    return v?'#3f5553':'#23212c';
+  }
+  /* CHAT */
+  function Panel({t,ctx}){
+    const [target,openChat]=useState(null),popup=useRef(null);
+    useEffect(()=>()=>{popup.current?.close();},[]);
+    function launch(){
+      dialog.current.close();
+      if(popup.current&&!popup.current.closed){popup.current.focus();return;}
+      try{
+        const portal=require('react-dom');
+        const createPortal=portal.createPortal||portal.default?.createPortal;
+        if(createPortal){
+          const win=window.open('about:blank','_blank','popup=yes,width=510,height=740,resizable=yes,scrollbars=yes');
+          if(win&&!win.closed&&win!==window){
+            popup.current=win;
+            win.document.title=t('title')+' · '+t('chat');
+            win.addEventListener('pagehide',()=>{if(popup.current===win){popup.current=null;openChat(null);}},{once:true});
+            openChat({win,createPortal});return;
+          }
+        }
+      }catch{popup.current?.close();popup.current=null;}
+      openChat({});
+    }
+    const dialog=useRef(null), form=useRef(null);
+    const [state,set]=useState(load),[now,tick]=useState(Date.now),[tab,show]=useState('calendar');
+    const [editing,edit]=useState(null),[error,warn]=useState('');
+    useEffect(()=>{
+      const refresh=()=>tick(Date.now());
+      function sync(e){if(!e.key||e.key===key){set(load());edit(null);form.current?.reset();refresh();}}
+      const timer=setInterval(refresh,15000);
+      window.addEventListener('storage',sync);window.addEventListener('focus',refresh);
+      return ()=>{clearInterval(timer);window.removeEventListener('storage',sync);window.removeEventListener('focus',refresh);};
+    },[]);
+    function reset(){edit(null);form.current?.reset();warn('');}
+    function commit(rows,lead=state.lead){
+      try{
+        if(state.failed)throw Error();
+        if(localStorage.getItem(key)!==state.raw){set(load());reset();warn('stale');return;}
+        const raw=JSON.stringify({rows,lead});localStorage.setItem(key,raw);
+        set({rows,lead,raw});if(rows!==state.rows)reset();
+      }catch{warn('error');}
+    }
+    function submit(e){
+      e.preventDefault();e.stopPropagation();
+      const fields=new FormData(e.currentTarget), name=fields.get('character').trim();
+      const match=/^(\d{1,2})[-/.](\d{1,2})$/.exec(fields.get('birthday').trim());
+      const row={name,month:Number(match?.[1]),day:Number(match?.[2]),id:editing||crypto.getRandomValues(new Uint32Array(4)).join('-')};
+      if(!valid(row))return warn('invalid');
+      if([...data.birthdays,...state.rows].some(r=>r.id!==row.id&&r.name===name&&date(r)===date(row)))return warn('duplicate');
+      commit(editing?state.rows.map(r=>r.id===editing?row:r):[...state.rows,row]);
+    }
+    const s=room(data,now,state.rows);
+    const count=s.birthdays.filter(r=>r.days<=(state.lead?1:0)).length;
+    const reminder=[0,...(state.lead?[1]:[])].map(n=>{
+      const names=s.birthdays.filter(r=>r.days===n).map(r=>r.name);
+      return names.length?t(n?'soon':'today')+' · '+names.join('、'):'';
+    }).filter(Boolean).join(' / ');
+    const btn=(text,onClick,props={})=>h('button',{type:'button',onClick,...props},text);
+    const row=(key,...children)=>h('div',{key,className:'sr-row'},...children);
+    const pos=((now+28800000)%86400000)/864000;
+    const next=s.birthdays[0];
+    return h('div',{style:{display:'contents'}},h('style',null,css),
+      btn([h('svg',{key:'moon',width:21,height:21,viewBox:'0 0 24 24',fill:'currentColor','aria-hidden':true},h('path',{d:'M15 2A10 10 0 1 0 22 17A10 10 0 0 1 15 2M18 5l1 3 3 1-3 1-1 3-1-3-3-1 3-1Z'})),h('span',{key:'name'},t('title')),count>0&&h('b',{key:'badge'},count)],()=>{tick(Date.now());dialog.current.showModal();},{className:'shadow-toggle-v1',title:reminder||t('hint'),'aria-label':t('title')+' '+(reminder||t('hint')),'aria-haspopup':'dialog','aria-live':'polite'}),
+      h('dialog',{ref:dialog,className:'shadow-room-v1','aria-label':t('title'),onKeyDown:e=>e.stopPropagation(),onClick:e=>{if(e.target!==dialog.current)return;const r=e.target.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)e.target.close();}},
+        h('header',null,row('header',h('strong',null,'☾ '+t('title')),h('small',null,t('clock')+' '+s.time),btn('×',()=>dialog.current.close(),{'aria-label':t('close')})),
+        row('tabs',...['calendar','now'].map(k=>btn(t(k),()=>show(k),{key:k,'aria-pressed':tab===k})),btn(t('chat')+' ↗',launch,{style:{flex:1,whiteSpace:'nowrap'}})),
+        reminder?h('p',{role:'status'},'🎂 '+reminder):tab==='calendar'&&next&&h('p',null,t('next')+' · '+next.name+'　'+next.days+t('days'))),
+        tab==='now'&&h('section',null,...s.activities.map(r=>h('article',{key:r.name},row(r.name,h('strong',null,r.name),h('em',null,r.label),h('small',null,r.range)),
+          h('div',{className:'sr-track',title:t('track')},...data.timeline.grid[r.name].map((v,i)=>h('i',{key:i,title:i+':00 '+v,style:{background:color(v)}})),h('b',{style:{left:pos+'%'}})))),h('small',null,t('track')+' · 00:00 — 24:00')),
+        h('section',{hidden:tab!=='calendar'},h('details',null,h('summary',null,editing?t('edit'):t('manage')),h('small',null,t('local')),
+          h('form',{ref:form,onSubmit:submit,className:'sr-row'},
+            h('input',{name:'character',placeholder:t('name'),'aria-label':t('name'),required:true,maxLength:64,style:{flex:1}}),
+            h('input',{name:'birthday',placeholder:t('date'),'aria-label':t('date'),required:true,maxLength:5,style:{width:82}}),
+            h('button',{type:'submit'},t(editing?'save':'add')),editing&&btn(t('cancel'),reset)),
+          ),h('label',null,h('input',{type:'checkbox',checked:state.lead,onChange:e=>commit(state.rows,e.target.checked)}),' '+t('lead')),
+          (state.failed||error)&&h('p',{role:'alert'},t(state.failed?'error':error)),
+          s.birthdays.map(r=>h('div',{className:'sr-row sr-birth',key:r.id||date(r)+r.name},h('time',null,date(r)),h('strong',null,r.name),h('small',null,r.days?r.days+t('days'):t('todayShort')),
+            r.id&&btn(t('edit'),()=>{edit(r.id);form.current.parentElement.open=true;const f=form.current.elements;f.character.value=r.name;f.birthday.value=date(r);f.character.focus();form.current.closest('section').scrollTop=0;}),
+            r.id&&btn(t('remove'),()=>{if(window.confirm(t('confirm')+' '+r.name))commit(state.rows.filter(x=>x.id!==r.id));}))))),
+      h(Chat,{ctx,now,t,target,close:()=>{popup.current?.close();popup.current=null;openChat(null);}}));
+  }
+  return {inject:['slots','locale','remote','remote.commands','remote.session','remote.models'],apply(ctx){
+    for(const [lang,dict] of Object.entries({zh,en}))ctx.effect(()=>ctx.locale.register('shadowRoom',lang,dict));
+    const t=ctx.locale.bind('shadowRoom');
+    ctx.slots.inject('shell.overlay',()=>ctx.slots.register({name:'shell.overlay',id:'shadow-room',order:80},()=>h(Panel,{t,ctx})));
+  }};
+}});
