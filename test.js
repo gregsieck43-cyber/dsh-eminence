@@ -25,6 +25,8 @@ assert.doesNotMatch(await tool.execute({view:'now'}),/伽马|伊普西龙|暂无
 assert.match(await tool.execute({view:'birthdays'}),/1\/10 暗影/);
 const pkg=JSON.parse(read('package.json'));
 assert.equal(pkg.name,'dsh-eminence');
+assert.equal(pkg.version,'0.0.1');
+assert.equal(read('VERSION').trim(),pkg.version);
 assert.equal(pkg.private,undefined);
 assert.equal(pkg.dsh.bundle.patch,'./cordis.patch.yml');
 assert.match(read('cordis.patch.yml'),/name: dsh-eminence/);

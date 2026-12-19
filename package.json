@@ -1,6 +1,6 @@
 {
   "name": "dsh-eminence",
-  "version": "0.1.0",
+  "version": "0.0.1",
   "description": "DeepSeek Harness 的影实主题插件。当前提供个人房间作息、生日提醒，以及 17 位角色的全年龄单人对话。",
   "type": "module",
   "main": "index.js",
@@ -48,7 +48,8 @@
     "README.md",
     "LICENSE",
     "NOTICE.md",
-    "CHANGELOG.md"
+    "CHANGELOG.md",
+    "VERSION"
   ],
   "scripts": {
     "cards": "node import-cards.js",

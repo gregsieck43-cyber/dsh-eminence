@@ -1,10 +1,12 @@
 # 影实主题插件
 
+**版本:** [0.0.1](VERSION) · [更新日志](CHANGELOG.md)
+
 <p align="center">
   <img src="icon.svg" alt="影实月签" width="64">
 </p>
 
-DeepSeek Harness（DSH）插件。打开界面后，右侧会出现月签「影实」。当前可以按北京时间查看七影此刻在做什么、翻生日表，并和 17 位角色进行全年龄单人对话。
+DeepSeek Harness（DSH）插件。打开界面后，右侧会出现月签「影实」。当前可以按北京时间查看七影此刻在做什么、翻生日表，并和 17 位角色进行全年龄单人对话。之后可能增加皮肤，以及影实主题的界面视觉元素。
 
 非官方粉丝插件，与原作官方无关。含剧透。轻小说口径以文库版为准。
 
@@ -72,6 +74,7 @@ DSH 会话里也可以用工具 `shadow_room` 查询此刻作息或内置生日�
 | `cards/` / `cards.json` | 通用规则和 17 张角色卡 |
 | `locale/` | 界面文案 |
 | `cordis.patch.yml` | DSH 插件入口 |
+| [VERSION](VERSION) / [CHANGELOG.md](CHANGELOG.md) | 当前版本号与更新日志 |
 
 ## 从源码检查
 
