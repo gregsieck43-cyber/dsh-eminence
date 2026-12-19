@@ -25,7 +25,7 @@ assert.doesNotMatch(await tool.execute({view:'now'}),/伽马|伊普西龙|暂无
 assert.match(await tool.execute({view:'birthdays'}),/1\/10 暗影/);
 const pkg=JSON.parse(read('package.json'));
 assert.equal(pkg.name,'dsh-eminence');
-assert.equal(pkg.version,'0.0.1');
+assert.equal(pkg.version,'0.0.2');
 assert.equal(read('VERSION').trim(),pkg.version);
 assert.equal(pkg.private,undefined);
 assert.equal(pkg.dsh.bundle.patch,'./cordis.patch.yml');
@@ -110,6 +110,36 @@ assert.deepEqual(events.filter(e=>['user/message','assistant/message'].includes(
 assert.equal(events.filter(e=>e.type==='turn/end'&&e.data.reason.kind==='completed').length,15);
 assert.equal(events.at(-1).type,'turn/end');
 assert.ok(!events.some(e=>e.type.startsWith('inbox/')));
+const customName='星野';
+const profile={name:customName,prompt:'说话像个旅行诗人',special:'拿出一块草莓蛋糕'};
+const customRole={name:customName,profile,dates:[{name:customName,month:3,day:2}]};
+const midnight=Date.UTC(2026,2,1,16);
+for(const offset of [-1,0,86400000]){
+  await reply(ctx,agent,{...customRole,text:'晚上好'},null,midnight+offset);
+  assert(request.system.includes(profile.prompt));
+  assert.equal(request.system.includes(profile.special),offset===0);
+}
+const alpha=d.birthdays.find(r=>r.name==='阿尔法/奥莉薇');
+const night=Date.UTC(2026,alpha.month-1,alpha.day,2-8);
+const asleep=scene(d,name,{},night);
+assert(asleep.birthday&&asleep.ask);
+await reply(ctx,agent,{...input,profile:{...profile,name},wake:asleep.key},null,night);
+assert([profile.prompt,profile.special,'疲惫',cards[2].prompt].every(v=>request.system.includes(v)));
+await assert.rejects(reply(ctx,agent,{...input,profile},null,night));
+await assert.rejects(reply(ctx,agent,{...customRole,text:'你好',dates:[{name:customName,month:2,day:30}]},null,night));
+await continueInDSH(bridge,{...importInput,...customRole});
+assert(stored.seed[2].data.message.content[0].text.includes(profile.prompt));
+const party={...customRole,dates:[],forceBirthday:true};
+await reply(ctx,agent,{...party,text:'生日快乐',manual:'喝茶'},null,midnight-1);
+assert(request.system.includes(profile.special)&&request.system.includes('喝茶'));
+await reply(ctx,agent,{...party,forceBirthday:false,text:'你好'},null,midnight-1);
+assert(!request.system.includes(profile.special));
+assert(scene(d,name,{forceBirthday:true},at(2)).ask);
+assert(scene(d,name,{forceBirthday:true,wake:sleep.key},at(2)).tired);
+await continueInDSH(bridge,{...importInput,...party});
+assert(stored.seed[2].data.message.content[0].text.includes(profile.special));
+console.log('PASS: manual birthday, reset, activity, sleep and native import');
+console.log('PASS: birthday boundaries, aliases, sleep, custom prompts, native import');
 opened=null;await assert.rejects(continueInDSH(bridge,{...importInput,history:[]}));assert.equal(opened,null);
 ui.selection.getSnapshot=()=>({});
 await assert.rejects(continueInDSH(bridge,importInput),/工作区/);

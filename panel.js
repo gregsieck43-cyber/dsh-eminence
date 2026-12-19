@@ -8,9 +8,10 @@ window.__ModuleLoader__.load({id:'dsh-eminence',factory(require){
     try {
       const raw=localStorage.getItem(key);
       const state=raw===null?{rows:[],lead:true}:JSON.parse(raw);
-      if(Array.isArray(state.rows)&&state.rows.every(r=>valid(r)&&typeof r.id==='string')&&typeof state.lead==='boolean')return {...state,raw};
+      state.profiles??=[];
+      if(Array.isArray(state.profiles)&&state.profiles.every(validProfile)&&Array.isArray(state.rows)&&state.rows.every(r=>valid(r)&&typeof r.id==='string')&&typeof state.lead==='boolean')return {...state,raw};
     } catch {}
-    return {rows:[],lead:true,failed:true};
+    return {rows:[],profiles:[],lead:true,failed:true};
   }
   Object.assign(zh,{now:'个人房间',next:'下一个生日',track:'全天作息 · 北京时间',todayShort:'今天',manage:'添加角色',hint:'查看此刻活动与生日表'});
   Object.assign(en,{now:'Personal room',next:'Next birthday',track:'Daily schedule · Beijing time',todayShort:'Today',manage:'Add character',hint:'See activities and birthdays'});
@@ -70,12 +71,12 @@ window.__ModuleLoader__.load({id:'dsh-eminence',factory(require){
       return ()=>{clearInterval(timer);window.removeEventListener('storage',sync);window.removeEventListener('focus',refresh);};
     },[]);
     function reset(){edit(null);form.current?.reset();warn('');}
-    function commit(rows,lead=state.lead){
+    function commit(rows,lead=state.lead,profiles=state.profiles){
       try{
         if(state.failed)throw Error();
         if(localStorage.getItem(key)!==state.raw){set(load());reset();warn('stale');return;}
-        const raw=JSON.stringify({rows,lead});localStorage.setItem(key,raw);
-        set({rows,lead,raw});if(rows!==state.rows)reset();
+        const raw=JSON.stringify({rows,lead,profiles});localStorage.setItem(key,raw);
+        set({rows,lead,profiles,raw});if(rows!==state.rows)reset();return true;
       }catch{warn('error');}
     }
     function submit(e){
@@ -115,7 +116,7 @@ window.__ModuleLoader__.load({id:'dsh-eminence',factory(require){
           s.birthdays.map(r=>h('div',{className:'sr-row sr-birth',key:r.id||date(r)+r.name},h('time',null,date(r)),h('strong',null,r.name),h('small',null,r.days?r.days+t('days'):t('todayShort')),
             r.id&&btn(t('edit'),()=>{edit(r.id);form.current.parentElement.open=true;const f=form.current.elements;f.character.value=r.name;f.birthday.value=date(r);f.character.focus();form.current.closest('section').scrollTop=0;}),
             r.id&&btn(t('remove'),()=>{if(window.confirm(t('confirm')+' '+r.name))commit(state.rows.filter(x=>x.id!==r.id));}))))),
-      h(Chat,{ctx,now,t,target,close:()=>{popup.current?.close();popup.current=null;openChat(null);}}));
+      h(Chat,{state,commit,ctx,now,t,target,close:()=>{popup.current?.close();popup.current=null;openChat(null);}}));
   }
   return {inject:['slots','locale','remote','remote.commands','remote.session','remote.models'],apply(ctx){
     for(const [lang,dict] of Object.entries({zh,en}))ctx.effect(()=>ctx.locale.register('shadowRoom',lang,dict));

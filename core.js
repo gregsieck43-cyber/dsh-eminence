@@ -62,15 +62,24 @@ export async function sendIsolated(remote,sessionId,payload,remember){
   return remote.commands.execute(sessionId,'/shadow-chat '+JSON.stringify(payload),[]);
 }
 
+export function validProfile(p){
+  return !!p&&typeof p.name==='string'&&!!p.name&&p.name===p.name.trim()&&p.name.length<=64&&
+    !/[\x00-\x1f]/.test(p.name)&&!(p.name in Object.prototype)&&
+    typeof p.prompt==='string'&&p.prompt.length<=12000&&typeof p.special==='string'&&p.special.length<=2000;
+}
+export function birthdayName(name){
+  return new Map([['希德·卡盖诺','暗影'],['阿尔法','阿尔法/奥莉薇'],['克莱尔','姐姐'],['阿蕾克西娅','二公主'],['萝兹','萝兹（666）']]).get(name)||name;
+}
 export function scene(data,name,state={},now=Date.now()){
-  const s=room(data,now);
+  const s=room(data,now,state.dates||[]);
+  const birthday=state.forceBirthday===true||s.birthdays.some(r=>!r.days&&(r.name===name||r.name===birthdayName(name)));
   const activity=s.activities.find(r=>r.name===(name==='希德·卡盖诺'?'暗影':name));
   const manual=state.manual?.trim()||'';
   const label=manual||activity?.label||'';
   const key=JSON.stringify([s.time.slice(0,10),name,manual,activity?.range,label]);
   const sleeping=/睡觉|睡眠|午睡|入睡|熟睡|睡着|小睡|补觉|打盹|^睡$/.test(label)&&!/(没睡|不睡|睡醒|睡不着|起床)/.test(label);
   const tired=sleeping&&state.wake===key;
-  return {key,time:s.time,label,range:manual?'':activity?.range,tired,ask:sleeping&&!tired};
+  return {birthday,key,time:s.time,label,range:manual?'':activity?.range,tired,ask:sleeping&&!tired};
 }
 
 export function room(data, now = Date.now(), custom = []) {

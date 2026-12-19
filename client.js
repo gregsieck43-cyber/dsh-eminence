@@ -65,15 +65,24 @@ async function sendIsolated(remote,sessionId,payload,remember){
   return remote.commands.execute(sessionId,'/shadow-chat '+JSON.stringify(payload),[]);
 }
 
+function validProfile(p){
+  return !!p&&typeof p.name==='string'&&!!p.name&&p.name===p.name.trim()&&p.name.length<=64&&
+    !/[\x00-\x1f]/.test(p.name)&&!(p.name in Object.prototype)&&
+    typeof p.prompt==='string'&&p.prompt.length<=12000&&typeof p.special==='string'&&p.special.length<=2000;
+}
+function birthdayName(name){
+  return new Map([['希德·卡盖诺','暗影'],['阿尔法','阿尔法/奥莉薇'],['克莱尔','姐姐'],['阿蕾克西娅','二公主'],['萝兹','萝兹（666）']]).get(name)||name;
+}
 function scene(data,name,state={},now=Date.now()){
-  const s=room(data,now);
+  const s=room(data,now,state.dates||[]);
+  const birthday=state.forceBirthday===true||s.birthdays.some(r=>!r.days&&(r.name===name||r.name===birthdayName(name)));
   const activity=s.activities.find(r=>r.name===(name==='希德·卡盖诺'?'暗影':name));
   const manual=state.manual?.trim()||'';
   const label=manual||activity?.label||'';
   const key=JSON.stringify([s.time.slice(0,10),name,manual,activity?.range,label]);
   const sleeping=/睡觉|睡眠|午睡|入睡|熟睡|睡着|小睡|补觉|打盹|^睡$/.test(label)&&!/(没睡|不睡|睡醒|睡不着|起床)/.test(label);
   const tired=sleeping&&state.wake===key;
-  return {key,time:s.time,label,range:manual?'':activity?.range,tired,ask:sleeping&&!tired};
+  return {birthday,key,time:s.time,label,range:manual?'':activity?.range,tired,ask:sleeping&&!tired};
 }
 
 function room(data, now = Date.now(), custom = []) {
@@ -113,9 +122,10 @@ window.__ModuleLoader__.load({id:'dsh-eminence',factory(require){
     try {
       const raw=localStorage.getItem(key);
       const state=raw===null?{rows:[],lead:true}:JSON.parse(raw);
-      if(Array.isArray(state.rows)&&state.rows.every(r=>valid(r)&&typeof r.id==='string')&&typeof state.lead==='boolean')return {...state,raw};
+      state.profiles??=[];
+      if(Array.isArray(state.profiles)&&state.profiles.every(validProfile)&&Array.isArray(state.rows)&&state.rows.every(r=>valid(r)&&typeof r.id==='string')&&typeof state.lead==='boolean')return {...state,raw};
     } catch {}
-    return {rows:[],lead:true,failed:true};
+    return {rows:[],profiles:[],lead:true,failed:true};
   }
   Object.assign(zh,{now:'个人房间',next:'下一个生日',track:'全天作息 · 北京时间',todayShort:'今天',manage:'添加角色',hint:'查看此刻活动与生日表'});
   Object.assign(en,{now:'Personal room',next:'Next birthday',track:'Daily schedule · Beijing time',todayShort:'Today',manage:'Add character',hint:'See activities and birthdays'});
@@ -151,9 +161,19 @@ window.__ModuleLoader__.load({id:'dsh-eminence',factory(require){
   Object.assign(en,{notice:'Saved in this browser until site data is cleared. Only 12 turns go to the model.',past:'History',openDSH:'Open in DSH',unsaved:'Local history unavailable. Do not refresh.',native:'Regular DSH messages do not sync back.'});
   Object.assign(zh,{transfer:'在 DSH 新会话中续聊',native:'逐轮导入全部历史和角色设定。不会自动回复，新消息不回写插件。',transferError:'续聊失败'});
   Object.assign(en,{transfer:'Continue in a new DSH chat',native:'Imports the character and full chat history without generating a reply. New messages stay in DSH.',transferError:'Could not continue'});
-  function Chat({ctx,now,t,target,close}){
-    const [people,setPeople]=useState(()=>readChats(data.names)),[route,pick]=useState(''),[models,setModels]=useState([]);
+  Object.assign(zh,{birthdayOn:'🎂 开启生日对话',birthdayAuto:'恢复按日期判断',birthdayManual:'生日对话 · 手动',calendarEdit:'生日请在生日表中用角色名添加或修改',createRole:'＋ 新增角色',settings:'角色设置',prompt:'角色 Prompt（内置角色追加设定）',special:'生日当天追加的 Prompt（可选）',birthHint:'可选填生日，修改日期请到生日表',exists:'角色已存在，请在聊天中编辑',need:'请填写角色设定',storage:'保存失败，请重新打开并检查本地存储',forget:'移除角色，保留生日和历史记录？',birthdayNow:'今天生日'});
+  Object.assign(en,{birthdayOn:'🎂 Start birthday chat',birthdayAuto:'Use calendar date',birthdayManual:'Birthday chat · manual',calendarEdit:'Manage dates by character name in Birthdays.',createRole:'+ New character',settings:'Character settings',prompt:'Character prompt (added to built-in cards)',special:'Extra birthday prompt (optional)',birthHint:'Optional birthday. Edit dates in Birthdays.',exists:'Already exists. Edit in chat.',need:'Enter a character prompt',storage:'Save failed. Reopen and check storage.',forget:'Remove character but keep birthday and history?',birthdayNow:'Birthday today'});
+  function Chat({state,commit,ctx,now,t,target,close}){
+    const names=[...new Set([...data.names,...state.profiles.map(p=>p.name)])];
+    const [people,setPeople]=useState(()=>readChats(names)),[route,pick]=useState(''),[models,setModels]=useState([]);
     const saved=useRef(people),[warning,warn]=useState('');
+    useEffect(()=>{
+      const missing=names.filter(n=>!Object.hasOwn(people,n));
+      if(!missing.length)return;
+      const loaded=readChats(missing);
+      saved.current={...saved.current,...loaded};
+      setPeople(old=>({...old,...loaded}));
+    },[state.profiles]);
     useEffect(()=>{warn(saveChats(people,saved));},[people]);
     useEffect(()=>{
       if(!target)return;
@@ -177,15 +197,20 @@ window.__ModuleLoader__.load({id:'dsh-eminence',factory(require){
           route&&!models?.some(r=>JSON.stringify(r)===route)&&h('option',{value:route},JSON.parse(route).join(' / ')),
           models?.map(r=>h('option',{key:JSON.stringify(r),value:JSON.stringify(r)},r.join(' / '))))),h('small',null,t('scope')),(!models||invalid)&&h('small',{role:'alert'},t(invalid?'reselect':'modelsError'))),
       warning&&h('small',{role:'alert'},warning+' · '+t('unsaved')),
-      h('section',{className:'sr-chat'},h(Roster,{ctx,t,now,visible:true,people,setPeople,route,invalid,owner:target.win||window,close})));
+      h('section',{className:'sr-chat'},h(Roster,{names,state,commit,ctx,t,now,visible:true,people,setPeople,route,invalid,owner:target.win||window,close})));
     return floating?content:target.createPortal(content,target.win.document.body);
   }
   zh.scope='全角色共用选模。换模型后，所选模型将收到该角色最近 12 轮对话。';en.scope='All characters use this model. It receives the selected character’s last 12 turns.';
   zh.reselect='所选模型不可用，请重新选择。';en.reselect='Selected model unavailable. Choose another.';
-  function Roster({ctx,t,now,visible,people,setPeople,route,invalid,owner,close}){
+  function Roster({names,state,commit,ctx,t,now,visible,people,setPeople,route,invalid,owner,close}){
     const [name,select]=useState(''),[draft,setDraft]=useState(null);
     const log=useRef(null),busy=useRef(false);
-    const p=people[name]||{},s=scene(data,name,p,now),history=p.history||[];
+    const [editing,edit]=useState(false),[error,warn]=useState('');
+    const profile=state.profiles.find(r=>r.name===name);
+    const datesFor=n=>state.rows.filter(r=>r.name===n||r.name===birthdayName(n)).map(({month,day})=>({name:n,month,day}));
+    const dates=datesFor(name);
+    const p=people[name]||{},s=scene(data,name,{...p,dates},now),history=p.history||[];
+    useEffect(()=>{if(name&&!names.includes(name)){select('');edit(false);setDraft(null);}},[state.profiles]);
     const update=patch=>setPeople(old=>({...old,[name]:{...old[name],...patch}}));
     const button=(label,fn,extra={})=>h('button',{type:'button',onClick:fn,...extra},label);
     const status=a=>a.tired?t('tired'):a.label;
@@ -195,11 +220,11 @@ window.__ModuleLoader__.load({id:'dsh-eminence',factory(require){
       e.preventDefault();e.stopPropagation();
       const text=p.text?.trim();
       if(invalid||!text||busy.current||p.pending||draft!==null)return;
-      const live=scene(data,name,p);
+      const live=scene(data,name,{...p,dates});
       if(live.ask||live.key!==s.key){update({error:live.ask?t('wake'):t('change')});return;}
       busy.current=true;update({pending:true,error:''});
       try{
-        const payload={name,text,history:history.slice(-12),manual:p.manual,wake:p.wake,route:route?JSON.parse(route):null};
+        const payload={profile,dates,name,text,history:history.slice(-12),manual:p.manual,wake:p.wake,forceBirthday:p.forceBirthday,route:route?JSON.parse(route):null};
         const result=await sendIsolated(ctx.remote,p.sessionId,payload,sessionId=>update({sessionId}));
         if(!result){update({error:t('newSession')});return;}
         const reply=result.ok&&result.value?.result;
@@ -210,17 +235,53 @@ window.__ModuleLoader__.load({id:'dsh-eminence',factory(require){
       finally{busy.current=false;update({pending:false});}
     }
     const style=h('style',null,`.shadow-room-v1 .sr-chat .sr-person{display:flex;width:100%;align-items:center;gap:9px;margin:7px 0;padding:10px 12px;text-align:left;background:var(--panel)}.shadow-room-v1 .sr-person strong{color:var(--gold)}.shadow-room-v1 .sr-person small{overflow-wrap:anywhere;max-width:55%}.shadow-room-v1 .sr-chat input{flex:1;width:100%;cursor:text}.shadow-room-v1 .sr-chat button:disabled{opacity:.5;cursor:default}.shadow-room-v1 .sr-dialogue{max-height:36dvh;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}.shadow-room-v1 .sr-dialogue p{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--panel);border-radius:12px;padding:8px 12px;margin:7px 12% 7px 0}.shadow-room-v1 .sr-dialogue p:nth-child(odd){margin:7px 0 7px 12%;background:#382d4a}.shadow-room-v1 .sr-dialogue small{display:block;color:var(--gold)}.shadow-room-v1 .sr-chat em{font-style:normal;color:var(--lilac);overflow-wrap:anywhere}`);
-    if(!name)return h('div',null,style,h('small',null,t('notice')),data.names.map(n=>{
-      const a=scene(data,n,people[n],now);
-      return button([h('strong',{key:'n'},n),h('small',{key:'a'},(a.ask?'☾ ':'')+(status(a)||t('start'))+'  ›')],()=>go(n),{key:n,className:'sr-person'});
+    function finish(profiles,rows=state.rows){
+      if(!commit(rows,state.lead,profiles))return warn('storage');
+      edit(false);warn('');
+    }
+    function submitRole(e){
+      e.preventDefault();e.stopPropagation();
+      const f=e.currentTarget.elements;
+      const role={name:name||f.namedItem('roleName').value.trim(),prompt:f.namedItem('prompt').value.trim(),special:f.namedItem('special').value.trim()};
+      if(!validProfile(role))return warn('invalid');
+      if(!name&&names.includes(role.name))return warn('exists');
+      if(!data.names.includes(role.name)&&!role.prompt)return warn('need');
+      let rows=state.rows;
+      const dateText=f.namedItem('birth')?.value.trim();
+      if(dateText){
+        const m=/^(\d{1,2})[-/.](\d{1,2})$/.exec(dateText);
+        const row={name:role.name,month:Number(m?.[1]),day:Number(m?.[2]),id:crypto.getRandomValues(new Uint32Array(4)).join('-')};
+        if(!valid(row))return warn('invalid');
+        if(![...data.birthdays,...rows].some(r=>(r.name===role.name||r.name===birthdayName(role.name))&&date(r)===date(row)))rows=[...rows,row];
+      }
+      finish([...state.profiles.filter(r=>r.name!==role.name),role],rows);
+    }
+    const settings=button(t(name?'settings':'createRole'),()=>{edit(true);warn('');},{disabled:p.pending||p.moving||draft!==null});
+    if(editing){
+      const area=(field,maxLength,rows)=>h('label',{style:{display:'block',margin:'12px 0'}},t(field),h('textarea',{name:field,rows,maxLength,defaultValue:profile?.[field]||'',style:{display:'block',width:'100%',boxSizing:'border-box',marginTop:6,background:'var(--well)',color:'inherit',border:'1px solid var(--line)',borderRadius:8,padding:10,resize:'vertical'}}));
+      return h('form',{onSubmit:submitRole},style,h('strong',null,name||t('createRole')),
+        !name&&h('input',{name:'roleName',placeholder:t('name'),'aria-label':t('name'),maxLength:64,required:true}),
+        area('prompt',12000,8),area('special',2000,3),
+        h('small',null,t(name?'calendarEdit':'birthHint')),!name&&h('input',{name:'birth',placeholder:t('date'),'aria-label':t('date'),maxLength:5}),
+        error&&h('p',{role:'alert'},t(error)),
+        h('div',{className:'sr-row'},h('button',{type:'submit'},t('save')),button(t('cancel'),()=>edit(false)),
+          name&&!data.names.includes(name)&&button(t('remove'),()=>{if(owner.confirm(t('forget')))finish(state.profiles.filter(r=>r.name!==name));})));
+    }
+    if(!name)return h('div',null,style,settings,h('small',null,t('notice')),names.filter(n=>Object.hasOwn(people,n)).map(n=>{
+      const a=scene(data,n,{...people[n],dates:datesFor(n)},now);
+      return button([h('strong',{key:'n'},n+(a.birthday?' 🎂':'')),h('small',{key:'a'},(a.ask?'☾ ':'')+(status(a)||t('start'))+'  ›')],()=>go(n),{key:n,className:'sr-person'});
     }));
     if(p.unreadable)return h('div',null,button(t('back'),()=>go('')),h('p',{role:'alert'},t('unsaved')));
+    const birthdayButton=(!s.birthday||p.forceBirthday)&&button(
+      t(p.forceBirthday?'birthdayAuto':'birthdayOn'),
+      ()=>update({forceBirthday:!p.forceBirthday}),
+      {disabled:p.pending||p.moving});
     function changeThread(i){setPeople(old=>({...old,[name]:switchChat(old[name],i)}));setDraft(null);}
-    return h('div',null,style,h('div',{className:'sr-row'},button(t('back'),()=>go(''),{disabled:p.pending}),h('strong',null,name),h('small',null,s.range),p.sessionId&&button(t('restart'),()=>{if(owner.confirm(t('resetChat')))changeThread(-1);},{disabled:p.pending})),
+    return h('div',null,style,h('div',{className:'sr-row'},button(t('back'),()=>go(''),{disabled:p.pending}),h('strong',null,name+(s.birthday?' 🎂 '+t(p.forceBirthday?'birthdayManual':'birthdayNow'):'')),settings,h('small',null,s.range),p.sessionId&&button(t('restart'),()=>{if(owner.confirm(t('resetChat')))changeThread(-1);},{disabled:p.pending})),
       p.sessionId&&button(p.moving?t('wait'):t('transfer')+' · '+history.length,async()=>{
         if(busy.current)return;
         busy.current=true;update({moving:true,moveError:''});
-        try{await continueInDSH(ctx,{sourceId:p.sessionId,name,history,manual:p.manual,wake:p.wake});window.focus();close();}
+        try{await continueInDSH(ctx,{sourceId:p.sessionId,profile,dates,name,history,manual:p.manual,wake:p.wake,forceBirthday:p.forceBirthday});window.focus();close();}
         catch(e){update({moveError:t('transferError')+'：'+e.message});}
         finally{busy.current=false;update({moving:false});}
       },{disabled:p.pending||p.moving||!history.length||!!p.text}),
@@ -228,10 +289,10 @@ window.__ModuleLoader__.load({id:'dsh-eminence',factory(require){
       p.sessionId&&h('small',null,t('native')),
       !!p.archives?.length&&h('details',{key:name+(p.sessionId||'')},h('summary',null,t('past')+' · '+p.archives.length),p.archives.map((c,i)=>button((c.history[0]?.[0]||c.sessionId).slice(0,26)+' · '+c.history.length,()=>changeThread(i),{key:c.sessionId,disabled:p.pending||!!p.text}))),
       s.ask?h('article',{role:'alert'},h('em',null,'☾ '+s.label),h('p',null,name+t('wake')),h('div',{className:'sr-row'},
-        button(t('no'),()=>go('')),button(t('yes'),()=>{update({wake:s.key,error:''});setDraft(null);}),p.manual&&button(t('restore'),()=>update({manual:'',wake:null,error:''})))):
+        birthdayButton,button(t('no'),()=>go('')),button(t('yes'),()=>{update({wake:s.key,error:''});setDraft(null);}),p.manual&&button(t('restore'),()=>update({manual:'',wake:null,error:''})))):
       h('div',null,
         draft===null?h('div',{className:'sr-row'},h('em',null,(p.manual?t('custom')+' · ':'')+(status(s)||t('awake'))),button(t('change'),()=>setDraft(p.manual||s.label),{disabled:p.pending}),
-          (p.manual||p.wake)&&button(t('restore'),()=>update({manual:'',wake:null,error:''}),{disabled:p.pending})):
+          birthdayButton,(p.manual||p.wake)&&button(t('restore'),()=>update({manual:'',wake:null,error:''}),{disabled:p.pending})):
         h('div',{className:'sr-row'},h('input',{value:draft,maxLength:60,'aria-label':t('activity'),placeholder:t('activity'),onChange:e=>setDraft(e.target.value)}),button(t('save'),()=>{update({manual:draft.trim(),wake:null,error:''});setDraft(null);},{disabled:!draft.trim()}),button(t('cancel'),()=>setDraft(null))),
         h('div',{className:'sr-dialogue',ref:log,role:'log'},history.flat().map((v,i)=>h('p',{key:i},h('small',null,i%2?name:t('you')),v)),p.pending&&h('p',null,p.text)),
         p.error&&h('small',{role:'alert'},p.error),
@@ -270,12 +331,12 @@ window.__ModuleLoader__.load({id:'dsh-eminence',factory(require){
       return ()=>{clearInterval(timer);window.removeEventListener('storage',sync);window.removeEventListener('focus',refresh);};
     },[]);
     function reset(){edit(null);form.current?.reset();warn('');}
-    function commit(rows,lead=state.lead){
+    function commit(rows,lead=state.lead,profiles=state.profiles){
       try{
         if(state.failed)throw Error();
         if(localStorage.getItem(key)!==state.raw){set(load());reset();warn('stale');return;}
-        const raw=JSON.stringify({rows,lead});localStorage.setItem(key,raw);
-        set({rows,lead,raw});if(rows!==state.rows)reset();
+        const raw=JSON.stringify({rows,lead,profiles});localStorage.setItem(key,raw);
+        set({rows,lead,profiles,raw});if(rows!==state.rows)reset();return true;
       }catch{warn('error');}
     }
     function submit(e){
@@ -315,7 +376,7 @@ window.__ModuleLoader__.load({id:'dsh-eminence',factory(require){
           s.birthdays.map(r=>h('div',{className:'sr-row sr-birth',key:r.id||date(r)+r.name},h('time',null,date(r)),h('strong',null,r.name),h('small',null,r.days?r.days+t('days'):t('todayShort')),
             r.id&&btn(t('edit'),()=>{edit(r.id);form.current.parentElement.open=true;const f=form.current.elements;f.character.value=r.name;f.birthday.value=date(r);f.character.focus();form.current.closest('section').scrollTop=0;}),
             r.id&&btn(t('remove'),()=>{if(window.confirm(t('confirm')+' '+r.name))commit(state.rows.filter(x=>x.id!==r.id));}))))),
-      h(Chat,{ctx,now,t,target,close:()=>{popup.current?.close();popup.current=null;openChat(null);}}));
+      h(Chat,{state,commit,ctx,now,t,target,close:()=>{popup.current?.close();popup.current=null;openChat(null);}}));
   }
   return {inject:['slots','locale','remote','remote.commands','remote.session','remote.models'],apply(ctx){
     for(const [lang,dict] of Object.entries({zh,en}))ctx.effect(()=>ctx.locale.register('shadowRoom',lang,dict));
