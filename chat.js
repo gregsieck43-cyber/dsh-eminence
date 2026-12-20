@@ -9,18 +9,8 @@
   Object.assign(en,{transfer:'Continue in a new DSH chat',native:'Imports the character and full chat history without generating a reply. New messages stay in DSH.',transferError:'Could not continue'});
   Object.assign(zh,{birthdayOn:'🎂 开启生日对话',birthdayAuto:'恢复按日期判断',birthdayManual:'生日对话 · 手动',calendarEdit:'生日请在生日表中用角色名添加或修改',createRole:'＋ 新增角色',settings:'角色设置',prompt:'角色 Prompt（内置角色追加设定）',special:'生日当天追加的 Prompt（可选）',birthHint:'可选填生日，修改日期请到生日表',exists:'角色已存在，请在聊天中编辑',need:'请填写角色设定',storage:'保存失败，请重新打开并检查本地存储',forget:'移除角色，保留生日和历史记录？',birthdayNow:'今天生日'});
   Object.assign(en,{birthdayOn:'🎂 Start birthday chat',birthdayAuto:'Use calendar date',birthdayManual:'Birthday chat · manual',calendarEdit:'Manage dates by character name in Birthdays.',createRole:'+ New character',settings:'Character settings',prompt:'Character prompt (added to built-in cards)',special:'Extra birthday prompt (optional)',birthHint:'Optional birthday. Edit dates in Birthdays.',exists:'Already exists. Edit in chat.',need:'Enter a character prompt',storage:'Save failed. Reopen and check storage.',forget:'Remove character but keep birthday and history?',birthdayNow:'Birthday today'});
-  function Chat({state,commit,ctx,now,t,target,close}){
-    const names=[...new Set([...data.names,...state.profiles.map(p=>p.name)])];
-    const [people,setPeople]=useState(()=>readChats(names)),[route,pick]=useState(''),[models,setModels]=useState([]);
-    const saved=useRef(people),[warning,warn]=useState('');
-    useEffect(()=>{
-      const missing=names.filter(n=>!Object.hasOwn(people,n));
-      if(!missing.length)return;
-      const loaded=readChats(missing);
-      saved.current={...saved.current,...loaded};
-      setPeople(old=>({...old,...loaded}));
-    },[state.profiles]);
-    useEffect(()=>{warn(saveChats(people,saved));},[people]);
+  function useModelCatalog(ctx,target){
+    const [models,setModels]=useState([]);
     useEffect(()=>{
       if(!target)return;
       let alive=true;
@@ -32,6 +22,21 @@
       }catch{if(alive)setModels(null);}})();
       return ()=>{alive=false;};
     },[target,ctx]);
+    return models;
+  }
+  function Chat({state,commit,ctx,now,t,target,close}){
+    const names=[...new Set([...data.names,...state.profiles.map(p=>p.name)])];
+    const [people,setPeople]=useState(()=>readChats(names)),[route,pick]=useState('');
+    const saved=useRef(people),[warning,warn]=useState('');
+    useEffect(()=>{
+      const missing=names.filter(n=>!Object.hasOwn(people,n));
+      if(!missing.length)return;
+      const loaded=readChats(missing);
+      saved.current={...saved.current,...loaded};
+      setPeople(old=>({...old,...loaded}));
+    },[state.profiles]);
+    useEffect(()=>{warn(saveChats(people,saved));},[people]);
+    const models=useModelCatalog(ctx,target);
     if(!target||target.win?.closed)return null;
     const floating=!target.win;
     const invalid=!!route&&!models?.some(r=>JSON.stringify(r)===route);
@@ -48,6 +53,8 @@
   }
   zh.scope='全角色共用选模。换模型后，所选模型将收到该角色最近 12 轮对话。';en.scope='All characters use this model. It receives the selected character’s last 12 turns.';
   zh.reselect='所选模型不可用，请重新选择。';en.reselect='Selected model unavailable. Choose another.';
+  Object.assign(zh,{chatLore:'参考资料',noLore:'关闭（仅使用角色设定）',loreHint:'仅此角色。每轮会把时间线和匹配的人物档案发送给所选模型，增加输入用量。',noLibrary:'请先在 DSH 打开影实资料库工作区，再重新打开聊天。'});
+  Object.assign(en,{chatLore:'Lore',noLore:'Off (character only)',loreHint:'For this character only. Each turn sends the timeline and matching profile to your model, increasing input usage.',noLibrary:'Open the lore repository as a DSH workspace, then reopen chat.'});
   function Roster({names,state,commit,ctx,t,now,visible,people,setPeople,route,invalid,owner,close}){
     const [name,select]=useState(''),[draft,setDraft]=useState(null);
     const log=useRef(null),busy=useRef(false);
@@ -56,6 +63,7 @@
     const datesFor=n=>state.rows.filter(r=>r.name===n||r.name===birthdayName(n)).map(({month,day})=>({name:n,month,day}));
     const dates=datesFor(name);
     const p=people[name]||{},s=scene(data,name,{...p,dates},now),history=p.history||[];
+    const libraries=ctx.get('uiWorkspace')?.workspaces?.list.getSnapshot().items||[];
     useEffect(()=>{if(name&&!names.includes(name)){select('');edit(false);setDraft(null);}},[state.profiles]);
     const update=patch=>setPeople(old=>({...old,[name]:{...old[name],...patch}}));
     const button=(label,fn,extra={})=>h('button',{type:'button',onClick:fn,...extra},label);
@@ -71,6 +79,7 @@
       busy.current=true;update({pending:true,error:''});
       try{
         const payload={profile,dates,name,text,history:history.slice(-12),manual:p.manual,wake:p.wake,forceBirthday:p.forceBirthday,route:route?JSON.parse(route):null};
+        if(p.loreWorkspace)payload.loreWorkspace=p.loreWorkspace;
         const result=await sendIsolated(ctx.remote,p.sessionId,payload,sessionId=>update({sessionId}));
         if(!result){update({error:t('newSession')});return;}
         const reply=result.ok&&result.value?.result;
@@ -141,6 +150,11 @@
           birthdayButton,(p.manual||p.wake)&&button(t('restore'),()=>update({manual:'',wake:null,error:''}),{disabled:p.pending})):
         h('div',{className:'sr-row'},h('input',{value:draft,maxLength:60,'aria-label':t('activity'),placeholder:t('activity'),onChange:e=>setDraft(e.target.value)}),button(t('save'),()=>{update({manual:draft.trim(),wake:null,error:''});setDraft(null);},{disabled:!draft.trim()}),button(t('cancel'),()=>setDraft(null))),
         h('div',{className:'sr-dialogue',ref:log,role:'log'},history.flat().map((v,i)=>h('p',{key:i},h('small',null,i%2?name:t('you')),v)),p.pending&&h('p',null,p.text)),
+        h('label',{className:'sr-row'},t('chatLore'),h('select',{value:p.loreWorkspace||'',disabled:p.pending,onChange:e=>update({loreWorkspace:e.target.value,error:''})},
+          h('option',{value:''},t('noLore')),
+          p.loreWorkspace&&!libraries.some(w=>w.workspaceId===p.loreWorkspace)&&h('option',{value:p.loreWorkspace,disabled:true},t('noLibrary')),
+          ...libraries.map(w=>h('option',{key:w.workspaceId,value:w.workspaceId},w.path||w.title)))),
+        p.loreWorkspace?h('small',null,t('loreHint')):!libraries.length&&h('small',null,t('noLibrary')),
         p.error&&h('small',{role:'alert'},p.error),
         h('form',{className:'sr-row',onSubmit:send},h('input',{value:p.text||'',disabled:p.pending,maxLength:1500,placeholder:t('say'),'aria-label':t('say'),onChange:e=>update({text:e.target.value})}),h('button',{type:'submit',disabled:invalid||p.pending||!p.text?.trim()||draft!==null},t(p.pending?'wait':'send'))),h('small',null,t('notice'))));
   }

@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {mkdtempSync,mkdirSync,writeFileSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import {apply,reply} from './index.js';
-import {room,valid,scene,sendIsolated} from './core.js';
+import {room,valid,scene,sendIsolated,searchLore} from './core.js';
 const read=f=>readFileSync(new URL(f,import.meta.url),'utf8');
 const d=JSON.parse(read('data.json'));
 assert.equal(d.birthdays.length,39);
@@ -20,12 +23,14 @@ assert.equal(days('2028-02-28T15:59Z'),1);
 assert.equal(days('2028-02-28T16:00Z'),0);
 assert.equal(days('2028-02-29T16:00Z'),1460);
 assert.equal(room(d,Date.parse('2026-12-31T16:00Z')).birthdays[0].days,9);
-let tool,cmd;apply({tools:{register:t=>tool=t},commands:{register:c=>cmd=c}});
+let tool,cmd,loreSection;
+const systemPrompt={section:s=>{loreSection=s;}};
+apply({systemPrompt,tools:{register:t=>tool=t},commands:{register:c=>cmd=c}});
 assert.doesNotMatch(await tool.execute({view:'now'}),/伽马|伊普西龙|暂无记录/);
 assert.match(await tool.execute({view:'birthdays'}),/1\/10 暗影/);
 const pkg=JSON.parse(read('package.json'));
 assert.equal(pkg.name,'dsh-eminence');
-assert.equal(pkg.version,'0.0.2');
+assert.equal(pkg.version,'0.0.3');
 assert.equal(read('VERSION').trim(),pkg.version);
 assert.equal(pkg.private,undefined);
 assert.equal(pkg.dsh.bundle.patch,'./cordis.patch.yml');
@@ -51,6 +56,28 @@ const agent={session:{header:{},requestHeader:()=>undefined,id:'test'},options:{
 let request;
 const ctx={llm:{async *stream(options){request=options;yield {type:'text-delta',text:'你好'};yield {type:'finish',reason:{kind:'stop'}};}}};
 const input={name,text:'你好'};
+{
+  const root=mkdtempSync(join(tmpdir(),'shadow-lore-'));
+  try{
+    const host={...ctx,workspaceRegistry:{get:id=>id==='library'?{path:root}:undefined}};
+    const query={...input,loreWorkspace:'library',text:'你对精灵国事件怎么看？'};
+    await assert.rejects(reply(host,agent,query,null,at(12)),/资料读取失败/);
+    assert(!request);
+    for(const folder of ['时间线','角色设定卡'])mkdirSync(join(root,folder));
+    writeFileSync(join(root,'时间线','README.md'),'精灵国事件测试');
+    writeFileSync(join(root,'角色设定卡','profiles.json'),JSON.stringify({profiles:[
+      {name_zh:name+'·测试',fact:'目标人物'},{name_zh:'其他人',fact:'无关人物'}]}));
+    await reply(host,agent,query,null,at(12));
+    const parts=request.messages.at(-1).content;
+    assert.match(parts[0].text,/精灵国事件测试.*目标人物/);
+    assert(!parts[0].text.includes('无关人物'));
+    assert.equal(parts[1].text,query.text);
+    await reply(host,agent,input,null,at(12));
+    assert.deepEqual(request.messages.at(-1).content,[{type:'text',text:input.text}]);
+    request=undefined;
+    console.log('PASS: optional role lore, matching profile, missing library, disable');
+  }finally{rmSync(root,{recursive:true,force:true});}
+}
 await assert.rejects(reply(ctx,agent,input,null,at(2)),/确认/);assert(!request);
 assert.equal(await reply(ctx,agent,{...input,wake:sleep.key},null,at(2)),'你好');
 assert(request.system.includes(cards[0].prompt)&&request.system.includes(cards[2].prompt)&&request.system.includes('疲惫'));
@@ -85,7 +112,7 @@ console.log('PASS: isolated sessions, fail closed, per-request model selection')
 import {continueInDSH} from './core.js';
 const registered=new Map();
 let stored,opened,attached,disposed,refreshed;
-apply({commands:{register:c=>registered.set(c.name,c)},tools:{register(){}},
+apply({systemPrompt,commands:{register:c=>registered.set(c.name,c)},tools:{register(){}},
   workspaceRegistry:{get:id=>id==='here'?{path:'project',attachSession:async id=>{assert.ok(disposed);attached=id}}:null},
   sessionData:{create:async(header,{seed})=>stored={header,seed}},
   agents:{createFromData:async data=>{assert.equal(data,stored);return {dispose(){disposed=true}}}}});
@@ -146,4 +173,43 @@ await assert.rejects(continueInDSH(bridge,importInput),/工作区/);
 console.log('PASS: 15 completed native turns, full transcript, persona, workspace, no generation');
 console.log('PASS: 17 cards, sleep gate, tired expiry, activity override, history, simulated model');
 console.log('PASS: calendar, 192 slots, leap day, midnight, host tool, package');
+{
+  const calls=[];
+  const workspace={workspaces:{list:{getSnapshot:()=>({items:[{workspaceId:'library'}]})}},
+    sessions:{refresh:async()=>{}},openSession:id=>calls.push(id)};
+  const session={
+    async create(opts){calls.push(opts);return {ok:true,value:{sessionId:opts.sessionId}};},
+    async prompt(request,signal){signal.throwIfAborted();calls.push(request);return {ok:true,value:{accepted:true}};}
+  };
+  const ctx={get:()=>workspace,remote:{session}};
+  for(const [id,q] of [['','问题'],['missing','问题'],['library','  ']])
+    await assert.rejects(searchLore(ctx,id,q),/invalid/);
+  assert.deepEqual(calls,[]);
+  await searchLore(ctx,'library','暗影在第七卷叫什么？');
+  assert.equal(calls[0].workspaceId,'library');
+  const id=calls[0].sessionId;
+  assert.equal(calls[1].sessionId,id);
+  assert.deepEqual(calls[1].content,[{type:'text',text:'暗影在第七卷叫什么？'}]);
+  assert.match(loreSection.text({session:{id}}),/grep.*只读.*\n.*时间线.*\n.*行号/);
+  assert.equal(loreSection.text({session:{id:'session-normal'}}),'');
+  assert.equal(loreSection.text({}),'');
+  assert.equal(calls[2],id);
+  calls.length=0;
+  session.selectModel=async opts=>{calls.push(opts);return {ok:true};};
+  await searchLore(ctx,'library','问题',['provider-a','model-b']);
+  const second=calls[0].sessionId;
+  assert.notEqual(id,second);
+  assert.deepEqual(calls[1],{sessionId:second,provider:'provider-a',model:'model-b'});
+  assert.equal(calls[2].sessionId,second);
+  assert.equal(calls[3],second);
+  calls.length=0;
+  session.selectModel=async()=>({ok:false});
+  await assert.rejects(searchLore(ctx,'library','问题',['a','b']),/loreModelError/);
+  assert.equal(calls.length,1);
+  assert.equal(calls[0].workspaceId,'library');
+  session.prompt=async()=>({ok:false});
+  await assert.rejects(searchLore(ctx,'library','问题'),/prompt/);
+  assert.equal(calls.length,2);
+  console.log('PASS: lore workspace, default and selected models, selection and prompt failures');
+}
 

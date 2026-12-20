@@ -111,6 +111,31 @@ function valid(r) {
     Number.isInteger(r.month) && r.month>=1 && r.month<=12 && Number.isInteger(r.day) &&
     r.day>=1 && r.day<=new Date(Date.UTC(2000,r.month,0)).getUTCDate();
 }
+const loreSessionPrefix='session-shadow-lore-';
+async function searchLore(ctx,workspaceId,question,route=null){
+  const ui=ctx.get('uiWorkspace');
+  const query=question.trim();
+  if(!query||!workspaceId||!ui?.workspaces?.list.getSnapshot().items.some(w=>w.workspaceId===workspaceId))
+    throw Error('invalid');
+  const requestedId=loreSessionPrefix+crypto.randomUUID();
+  const created=await ctx.remote.session.create({workspaceId,sessionId:requestedId});
+  const sessionId=created.ok&&created.value?.sessionId;
+  if(sessionId!==requestedId)throw Error('create');
+  if(route){
+    const [provider,model]=route;
+    try{
+      const selected=await ctx.remote.session.selectModel({sessionId,provider,model});
+      if(!selected.ok)throw Error();
+    }catch{throw Error('loreModelError');}
+  }
+  const result=await ctx.remote.session.prompt({
+    sessionId,requestId:crypto.randomUUID(),mode:'queue',content:[{type:'text',text:query}]
+  },new AbortController().signal);
+  if(!result.ok||result.value?.accepted===false)throw Error('prompt');
+  await ui.sessions.refresh().catch(()=>{});
+  ui.openSession(sessionId);
+  return sessionId;
+}
 
 window.__ModuleLoader__.load({id:'dsh-eminence',factory(require){
   const {createElement:h,useState,useEffect,useRef}=require('react');
@@ -163,18 +188,8 @@ window.__ModuleLoader__.load({id:'dsh-eminence',factory(require){
   Object.assign(en,{transfer:'Continue in a new DSH chat',native:'Imports the character and full chat history without generating a reply. New messages stay in DSH.',transferError:'Could not continue'});
   Object.assign(zh,{birthdayOn:'🎂 开启生日对话',birthdayAuto:'恢复按日期判断',birthdayManual:'生日对话 · 手动',calendarEdit:'生日请在生日表中用角色名添加或修改',createRole:'＋ 新增角色',settings:'角色设置',prompt:'角色 Prompt（内置角色追加设定）',special:'生日当天追加的 Prompt（可选）',birthHint:'可选填生日，修改日期请到生日表',exists:'角色已存在，请在聊天中编辑',need:'请填写角色设定',storage:'保存失败，请重新打开并检查本地存储',forget:'移除角色，保留生日和历史记录？',birthdayNow:'今天生日'});
   Object.assign(en,{birthdayOn:'🎂 Start birthday chat',birthdayAuto:'Use calendar date',birthdayManual:'Birthday chat · manual',calendarEdit:'Manage dates by character name in Birthdays.',createRole:'+ New character',settings:'Character settings',prompt:'Character prompt (added to built-in cards)',special:'Extra birthday prompt (optional)',birthHint:'Optional birthday. Edit dates in Birthdays.',exists:'Already exists. Edit in chat.',need:'Enter a character prompt',storage:'Save failed. Reopen and check storage.',forget:'Remove character but keep birthday and history?',birthdayNow:'Birthday today'});
-  function Chat({state,commit,ctx,now,t,target,close}){
-    const names=[...new Set([...data.names,...state.profiles.map(p=>p.name)])];
-    const [people,setPeople]=useState(()=>readChats(names)),[route,pick]=useState(''),[models,setModels]=useState([]);
-    const saved=useRef(people),[warning,warn]=useState('');
-    useEffect(()=>{
-      const missing=names.filter(n=>!Object.hasOwn(people,n));
-      if(!missing.length)return;
-      const loaded=readChats(missing);
-      saved.current={...saved.current,...loaded};
-      setPeople(old=>({...old,...loaded}));
-    },[state.profiles]);
-    useEffect(()=>{warn(saveChats(people,saved));},[people]);
+  function useModelCatalog(ctx,target){
+    const [models,setModels]=useState([]);
     useEffect(()=>{
       if(!target)return;
       let alive=true;
@@ -186,6 +201,21 @@ window.__ModuleLoader__.load({id:'dsh-eminence',factory(require){
       }catch{if(alive)setModels(null);}})();
       return ()=>{alive=false;};
     },[target,ctx]);
+    return models;
+  }
+  function Chat({state,commit,ctx,now,t,target,close}){
+    const names=[...new Set([...data.names,...state.profiles.map(p=>p.name)])];
+    const [people,setPeople]=useState(()=>readChats(names)),[route,pick]=useState('');
+    const saved=useRef(people),[warning,warn]=useState('');
+    useEffect(()=>{
+      const missing=names.filter(n=>!Object.hasOwn(people,n));
+      if(!missing.length)return;
+      const loaded=readChats(missing);
+      saved.current={...saved.current,...loaded};
+      setPeople(old=>({...old,...loaded}));
+    },[state.profiles]);
+    useEffect(()=>{warn(saveChats(people,saved));},[people]);
+    const models=useModelCatalog(ctx,target);
     if(!target||target.win?.closed)return null;
     const floating=!target.win;
     const invalid=!!route&&!models?.some(r=>JSON.stringify(r)===route);
@@ -202,6 +232,8 @@ window.__ModuleLoader__.load({id:'dsh-eminence',factory(require){
   }
   zh.scope='全角色共用选模。换模型后，所选模型将收到该角色最近 12 轮对话。';en.scope='All characters use this model. It receives the selected character’s last 12 turns.';
   zh.reselect='所选模型不可用，请重新选择。';en.reselect='Selected model unavailable. Choose another.';
+  Object.assign(zh,{chatLore:'参考资料',noLore:'关闭（仅使用角色设定）',loreHint:'仅此角色。每轮会把时间线和匹配的人物档案发送给所选模型，增加输入用量。',noLibrary:'请先在 DSH 打开影实资料库工作区，再重新打开聊天。'});
+  Object.assign(en,{chatLore:'Lore',noLore:'Off (character only)',loreHint:'For this character only. Each turn sends the timeline and matching profile to your model, increasing input usage.',noLibrary:'Open the lore repository as a DSH workspace, then reopen chat.'});
   function Roster({names,state,commit,ctx,t,now,visible,people,setPeople,route,invalid,owner,close}){
     const [name,select]=useState(''),[draft,setDraft]=useState(null);
     const log=useRef(null),busy=useRef(false);
@@ -210,6 +242,7 @@ window.__ModuleLoader__.load({id:'dsh-eminence',factory(require){
     const datesFor=n=>state.rows.filter(r=>r.name===n||r.name===birthdayName(n)).map(({month,day})=>({name:n,month,day}));
     const dates=datesFor(name);
     const p=people[name]||{},s=scene(data,name,{...p,dates},now),history=p.history||[];
+    const libraries=ctx.get('uiWorkspace')?.workspaces?.list.getSnapshot().items||[];
     useEffect(()=>{if(name&&!names.includes(name)){select('');edit(false);setDraft(null);}},[state.profiles]);
     const update=patch=>setPeople(old=>({...old,[name]:{...old[name],...patch}}));
     const button=(label,fn,extra={})=>h('button',{type:'button',onClick:fn,...extra},label);
@@ -225,6 +258,7 @@ window.__ModuleLoader__.load({id:'dsh-eminence',factory(require){
       busy.current=true;update({pending:true,error:''});
       try{
         const payload={profile,dates,name,text,history:history.slice(-12),manual:p.manual,wake:p.wake,forceBirthday:p.forceBirthday,route:route?JSON.parse(route):null};
+        if(p.loreWorkspace)payload.loreWorkspace=p.loreWorkspace;
         const result=await sendIsolated(ctx.remote,p.sessionId,payload,sessionId=>update({sessionId}));
         if(!result){update({error:t('newSession')});return;}
         const reply=result.ok&&result.value?.result;
@@ -295,11 +329,48 @@ window.__ModuleLoader__.load({id:'dsh-eminence',factory(require){
           birthdayButton,(p.manual||p.wake)&&button(t('restore'),()=>update({manual:'',wake:null,error:''}),{disabled:p.pending})):
         h('div',{className:'sr-row'},h('input',{value:draft,maxLength:60,'aria-label':t('activity'),placeholder:t('activity'),onChange:e=>setDraft(e.target.value)}),button(t('save'),()=>{update({manual:draft.trim(),wake:null,error:''});setDraft(null);},{disabled:!draft.trim()}),button(t('cancel'),()=>setDraft(null))),
         h('div',{className:'sr-dialogue',ref:log,role:'log'},history.flat().map((v,i)=>h('p',{key:i},h('small',null,i%2?name:t('you')),v)),p.pending&&h('p',null,p.text)),
+        h('label',{className:'sr-row'},t('chatLore'),h('select',{value:p.loreWorkspace||'',disabled:p.pending,onChange:e=>update({loreWorkspace:e.target.value,error:''})},
+          h('option',{value:''},t('noLore')),
+          p.loreWorkspace&&!libraries.some(w=>w.workspaceId===p.loreWorkspace)&&h('option',{value:p.loreWorkspace,disabled:true},t('noLibrary')),
+          ...libraries.map(w=>h('option',{key:w.workspaceId,value:w.workspaceId},w.path||w.title)))),
+        p.loreWorkspace?h('small',null,t('loreHint')):!libraries.length&&h('small',null,t('noLibrary')),
         p.error&&h('small',{role:'alert'},p.error),
         h('form',{className:'sr-row',onSubmit:send},h('input',{value:p.text||'',disabled:p.pending,maxLength:1500,placeholder:t('say'),'aria-label':t('say'),onChange:e=>update({text:e.target.value})}),h('button',{type:'submit',disabled:invalid||p.pending||!p.text?.trim()||draft!==null},t(p.pending?'wait':'send'))),h('small',null,t('notice'))));
   }
 
+  Object.assign(zh,{lore:'资料检索',library:'选择资料工作区',guide:'首次使用请下载并解压资料库，在 DSH 中将含有「时间线」的根目录打开为工作区。',download:'影实资料库 ↗',askLore:'输入影实相关问题',findLore:'新建会话检索',finding:'正在提交…',loreNotice:'仅提交本次问题。DSH 会在所选工作区检索，相关片段可能发送给当前模型。',failedLore:'无法发起检索，请检查工作区和 DSH 会话状态。'});
+  Object.assign(en,{lore:'Search lore',library:'Choose library workspace',guide:'Download and extract the repository, then open the folder containing 时间线 as a DSH workspace.',download:'Lore repository ↗',askLore:'Ask a lore question',findLore:'Search in new session',finding:'Submitting…',loreNotice:'This question only. DSH may send excerpts from the selected workspace to your model.',failedLore:'Search failed. Check the workspace and DSH session.'});
+  zh.loreModelError='模型切换失败，问题未发送。请重新选择模型。';
+  en.loreModelError='Model selection failed. Nothing was sent. Choose another model.';
+  function Lore({ctx,t,done,route,pick}){
+    const models=useModelCatalog(ctx,true);
+    const invalid=!!route&&!models?.some(r=>JSON.stringify(r)===route);
+    const [id,select]=useState(''),[query,type]=useState(''),[busy,setBusy]=useState(false),[failed,fail]=useState(false);
+    const items=ctx.get('uiWorkspace')?.workspaces?.list.getSnapshot().items||[];
+    async function submit(e){
+      e.preventDefault();
+      if(busy||invalid||!id||!query.trim())return;
+      setBusy(true);fail(false);
+      try{await searchLore(ctx,id,query,route?JSON.parse(route):null);done();}
+      catch(err){fail(err?.message==='loreModelError'?'loreModelError':'failedLore');setBusy(false);}
+    }
+    return h('section',null,
+      h('small',null,t('guide'),' ',h('a',{href:'https://github.com/minger-hsxz/shadow-garden-pages',target:'_blank',rel:'noopener noreferrer',style:{color:'var(--gold)'}},t('download'))),
+      h('form',{onSubmit:submit,style:{display:'grid',gap:12,marginTop:16,gridTemplateColumns:'minmax(0,1fr)'}},
+        h('select',{required:true,disabled:busy,value:id,onChange:e=>select(e.target.value),'aria-label':t('library'),style:{width:'100%',padding:8,colorScheme:'dark'}},
+          h('option',{value:''},t('library')),...items.map(w=>h('option',{key:w.workspaceId,value:w.workspaceId},w.path||w.title))),
+        h('label',null,t('model'),h('select',{value:route,disabled:busy,onChange:e=>{pick(e.target.value);fail(false);},style:{width:'100%',padding:8,colorScheme:'dark'}},
+          h('option',{value:''},t('defaultModel')),
+          invalid&&h('option',{value:route},JSON.parse(route).join(' / ')),
+          models?.map(r=>h('option',{key:JSON.stringify(r),value:JSON.stringify(r)},r.join(' / '))))),
+        (!models||invalid)&&h('small',{role:'alert'},t(invalid?'reselect':'modelsError')),
+        h('input',{required:true,disabled:busy,value:query,onChange:e=>type(e.target.value),placeholder:t('askLore'),'aria-label':t('askLore')}),
+        h('small',null,t('loreNotice')),
+        h('button',{type:'submit',disabled:busy||invalid||!id||!query.trim()},t(busy?'finding':'findLore')),
+        failed&&h('p',{role:'alert'},t(failed))));
+  }
   function Panel({t,ctx}){
+    const [loreRoute,pickLore]=useState('');
     const [target,openChat]=useState(null),popup=useRef(null);
     useEffect(()=>()=>{popup.current?.close();},[]);
     function launch(){
@@ -362,8 +433,9 @@ window.__ModuleLoader__.load({id:'dsh-eminence',factory(require){
       btn([h('svg',{key:'moon',width:21,height:21,viewBox:'0 0 24 24',fill:'currentColor','aria-hidden':true},h('path',{d:'M15 2A10 10 0 1 0 22 17A10 10 0 0 1 15 2M18 5l1 3 3 1-3 1-1 3-1-3-3-1 3-1Z'})),h('span',{key:'name'},t('title')),count>0&&h('b',{key:'badge'},count)],()=>{tick(Date.now());dialog.current.showModal();},{className:'shadow-toggle-v1',title:reminder||t('hint'),'aria-label':t('title')+' '+(reminder||t('hint')),'aria-haspopup':'dialog','aria-live':'polite'}),
       h('dialog',{ref:dialog,className:'shadow-room-v1','aria-label':t('title'),onKeyDown:e=>e.stopPropagation(),onClick:e=>{if(e.target!==dialog.current)return;const r=e.target.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)e.target.close();}},
         h('header',null,row('header',h('strong',null,'☾ '+t('title')),h('small',null,t('clock')+' '+s.time),btn('×',()=>dialog.current.close(),{'aria-label':t('close')})),
-        row('tabs',...['calendar','now'].map(k=>btn(t(k),()=>show(k),{key:k,'aria-pressed':tab===k})),btn(t('chat')+' ↗',launch,{style:{flex:1,whiteSpace:'nowrap'}})),
+        row('tabs',...['calendar','now','lore'].map(k=>btn(t(k),()=>show(k),{key:k,'aria-pressed':tab===k})),btn(t('chat')+' ↗',launch,{style:{flex:1,whiteSpace:'nowrap'}})),
         reminder?h('p',{role:'status'},'🎂 '+reminder):tab==='calendar'&&next&&h('p',null,t('next')+' · '+next.name+'　'+next.days+t('days'))),
+        tab==='lore'&&h(Lore,{ctx,t,route:loreRoute,pick:pickLore,done:()=>{show('calendar');dialog.current?.close();}}),
         tab==='now'&&h('section',null,...s.activities.map(r=>h('article',{key:r.name},row(r.name,h('strong',null,r.name),h('em',null,r.label),h('small',null,r.range)),
           h('div',{className:'sr-track',title:t('track')},...data.timeline.grid[r.name].map((v,i)=>h('i',{key:i,title:i+':00 '+v,style:{background:color(v)}})),h('b',{style:{left:pos+'%'}})))),h('small',null,t('track')+' · 00:00 — 24:00')),
         h('section',{hidden:tab!=='calendar'},h('details',null,h('summary',null,editing?t('edit'):t('manage')),h('small',null,t('local')),

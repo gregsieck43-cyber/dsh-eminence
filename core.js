@@ -108,3 +108,28 @@ export function valid(r) {
     Number.isInteger(r.month) && r.month>=1 && r.month<=12 && Number.isInteger(r.day) &&
     r.day>=1 && r.day<=new Date(Date.UTC(2000,r.month,0)).getUTCDate();
 }
+export const loreSessionPrefix='session-shadow-lore-';
+export async function searchLore(ctx,workspaceId,question,route=null){
+  const ui=ctx.get('uiWorkspace');
+  const query=question.trim();
+  if(!query||!workspaceId||!ui?.workspaces?.list.getSnapshot().items.some(w=>w.workspaceId===workspaceId))
+    throw Error('invalid');
+  const requestedId=loreSessionPrefix+crypto.randomUUID();
+  const created=await ctx.remote.session.create({workspaceId,sessionId:requestedId});
+  const sessionId=created.ok&&created.value?.sessionId;
+  if(sessionId!==requestedId)throw Error('create');
+  if(route){
+    const [provider,model]=route;
+    try{
+      const selected=await ctx.remote.session.selectModel({sessionId,provider,model});
+      if(!selected.ok)throw Error();
+    }catch{throw Error('loreModelError');}
+  }
+  const result=await ctx.remote.session.prompt({
+    sessionId,requestId:crypto.randomUUID(),mode:'queue',content:[{type:'text',text:query}]
+  },new AbortController().signal);
+  if(!result.ok||result.value?.accepted===false)throw Error('prompt');
+  await ui.sessions.refresh().catch(()=>{});
+  ui.openSession(sessionId);
+  return sessionId;
+}
