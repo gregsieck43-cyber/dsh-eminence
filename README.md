@@ -40,6 +40,8 @@ dsh plugin --profile desktop add "D:\path\to\dsh-eminence"
 
 装好后重启 DSH。页面右侧应出现「影实」月签。
 
+嫌命令麻烦的话，可以直接让 DSH 里的 AI 帮你装：把仓库地址 `https://github.com/minger-hsxz/dsh-eminence` 发给它，告诉它你用的是 desktop 还是 web profile，让它按上面的命令安装并提醒你重启。
+
 ### 资料检索（试用）
 
 1. 从[影实资料](https://minger-hsxz.github.io/shadow-garden-pages/)的[仓库](https://github.com/minger-hsxz/shadow-garden-pages)下载 ZIP 并解压，在 DSH 中把含有「时间线」「角色设定卡」的目录打开为工作区。
