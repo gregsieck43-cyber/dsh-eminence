@@ -1,0 +1,81 @@
+html:has(body){background:#eef8ff}
+html:has(body[data-ds-dark-theme]){background:#110e16}
+html body{background:transparent;--dsw-alias-bg-base:rgb(230 244 255 / 12%) !important}
+body[data-ds-dark-theme]{--dsw-alias-bg-base:rgb(17 12 20 / 15%) !important}
+body::before{
+ content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;
+ background:url(data:image/webp;base64,@light) center 32% / cover no-repeat;
+ opacity:.46;
+}
+body[data-ds-dark-theme]::before{background-image:url(data:image/webp;base64,@dark);opacity:.40}
+html[data-windows-titlebar] :has(> [class*="_sidebarCol"]){background:var(--dsw-alias-bg-base) !important}
+html[data-windows-titlebar] :has(> [class*="_sidebarCol"])::before{background:transparent !important}
+
+/* Keep the viewport wallpaper continuous. Tint only the sidebar surface. */
+body [class*="_sidebarCol"] {
+  --dsw-specific-sidebar-fill: transparent !important;
+  background: linear-gradient(180deg, rgb(211 231 250 / 64%), rgb(232 244 255 / 54%)) !important;
+}
+body[data-ds-dark-theme] [class*="_sidebarCol"] {
+  background: linear-gradient(180deg, rgb(20 14 25 / 66%), rgb(29 15 24 / 56%)) !important;
+}
+html[data-windows-titlebar] [class*="_sidebarCol"] {
+  margin-top: calc(-1 * var(--dsh-windows-titlebar-height, 38px));
+  padding-top: var(--dsh-windows-titlebar-height, 38px);
+}
+
+/* Brand slots share the crescent and a restrained gold accent. */
+body {
+  --eminence-ink: #173555;
+  --eminence-gold: #90651e;
+  --eminence-tint: #fff9e9cc;
+}
+body[data-ds-dark-theme] {
+  --eminence-ink: #fff3df;
+  --eminence-gold: #ebcb89;
+  --eminence-tint: #39232ae6;
+}
+.eminence-moon { display:block; color:var(--eminence-gold); flex:none }
+.eminence-wordmark,.eminence-hero {
+  display:inline-flex;
+  align-items:center;
+  gap:7px;
+  color:var(--eminence-ink);
+  font:700 17px/1.25 "Source Han Serif SC","Noto Serif SC","Songti SC",SimSun,serif;
+  letter-spacing:.04em;
+  white-space:nowrap;
+}
+.eminence-wordmark small,.eminence-hero small {
+  font:600 10px/1.45 Georgia,SimSun,serif;
+  letter-spacing:.09em;
+  border:1px solid currentColor;
+  border-radius:3px;
+  padding:0 4px;
+  background:var(--eminence-tint);
+  color:var(--eminence-gold);
+}
+.eminence-hero { font-size:26px; gap:10px; letter-spacing:.1em }
+.eminence-hero small { font-size:11px; align-self:flex-start; border-radius:10px; padding:0 6px }
+.eminence-night,body[data-ds-dark-theme] .eminence-day { display:none }
+body[data-ds-dark-theme] .eminence-night { display:inline }
+
+/* Only expand the mark when DSH supplies its default title + preview badge. */
+[class*="_fishHitbox"]:has(.eminence-hero) + [class*="_titleGroup"]:has([class*="_previewBadge"]) {
+  display:none;
+}
+[class*="_fishHitbox"]:not(:has(+ [class*="_titleGroup"] [class*="_previewBadge"])) .eminence-hero > :not(svg) {
+  display:none;
+}
+
+/* Same stacking level as the wallpaper, painted after body::before. */
+.eminence-blood-moon {
+  position:fixed; z-index:-1; pointer-events:none;
+  left:36%; top:23%; transform:translate(-50%,-50%);
+  width:clamp(96px,11vw,160px); height:auto;
+  image-rendering:pixelated;
+  filter:drop-shadow(0 0 12px #ec193daa) drop-shadow(0 0 34px #b2224455);
+}
+@media (max-width:760px) {
+  .eminence-blood-moon {left:46%;top:20%}
+}
+body:not([data-eminence-whale]) canvas[data-home-whale] { display:none !important; }

@@ -38,6 +38,9 @@ window.__ModuleLoader__.load({id:'dsh-eminence',factory(require){
     if(/吃|餐|宵夜|料理|点心|烹饪|刷毛/.test(v))return '#755b3d';
     return v?'#3f5553':'#23212c';
   }
+  const moonMark=(size=14)=>h('svg',{width:size,height:size,viewBox:'0 0 32 32',fill:'currentColor','aria-hidden':true,style:{verticalAlign:'-2px',flex:'none'}},
+    h('path',{d:'M21 2.8A14 14 0 1 0 29.5 21A12 12 0 0 1 21 2.8Z'}),
+    h('path',{d:'M23 5L24.6 11.4 29 13 24.6 14.6 23 21 21.4 14.6 17 13 21.4 11.4Z'}));
   /* CHAT */
   Object.assign(zh,{lore:'资料检索',library:'选择资料工作区',guide:'首次使用请下载并解压资料库，在 DSH 中将含有「时间线」的根目录打开为工作区。',download:'影实资料库 ↗',askLore:'输入影实相关问题',findLore:'新建会话检索',finding:'正在提交…',loreNotice:'仅提交本次问题。DSH 会在所选工作区检索，相关片段可能发送给当前模型。',failedLore:'无法发起检索，请检查工作区和 DSH 会话状态。'});
   Object.assign(en,{lore:'Search lore',library:'Choose library workspace',guide:'Download and extract the repository, then open the folder containing 时间线 as a DSH workspace.',download:'Lore repository ↗',askLore:'Ask a lore question',findLore:'Search in new session',finding:'Submitting…',loreNotice:'This question only. DSH may send excerpts from the selected workspace to your model.',failedLore:'Search failed. Check the workspace and DSH session.'});
@@ -71,6 +74,13 @@ window.__ModuleLoader__.load({id:'dsh-eminence',factory(require){
         failed&&h('p',{role:'alert'},t(failed))));
   }
   function Panel({t,ctx}){
+    const [whale,setWhale]=useState(()=>document.body.hasAttribute('data-eminence-whale'));
+    function toggleWhale(e){
+      const enabled=e.target.checked;
+      document.body.toggleAttribute('data-eminence-whale',enabled);
+      setWhale(enabled);
+      try{localStorage.setItem(whaleKey,enabled?'on':'off');}catch{warn('error');}
+    }
     const [loreRoute,pickLore]=useState('');
     const [target,openChat]=useState(null),popup=useRef(null);
     useEffect(()=>()=>{popup.current?.close();},[]);
@@ -133,8 +143,11 @@ window.__ModuleLoader__.load({id:'dsh-eminence',factory(require){
     return h('div',{style:{display:'contents'}},h('style',null,css),
       btn([h('svg',{key:'moon',width:21,height:21,viewBox:'0 0 24 24',fill:'currentColor','aria-hidden':true},h('path',{d:'M15 2A10 10 0 1 0 22 17A10 10 0 0 1 15 2M18 5l1 3 3 1-3 1-1 3-1-3-3-1 3-1Z'})),h('span',{key:'name'},t('title')),count>0&&h('b',{key:'badge'},count)],()=>{tick(Date.now());dialog.current.showModal();},{className:'shadow-toggle-v1',title:reminder||t('hint'),'aria-label':t('title')+' '+(reminder||t('hint')),'aria-haspopup':'dialog','aria-live':'polite'}),
       h('dialog',{ref:dialog,className:'shadow-room-v1','aria-label':t('title'),onKeyDown:e=>e.stopPropagation(),onClick:e=>{if(e.target!==dialog.current)return;const r=e.target.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)e.target.close();}},
-        h('header',null,row('header',h('strong',null,'☾ '+t('title')),h('small',null,t('clock')+' '+s.time),btn('×',()=>dialog.current.close(),{'aria-label':t('close')})),
+        h('header',null,row('header',h('strong',{style:{display:'inline-flex',alignItems:'center',gap:6}},moonMark(18),t('title')),h('small',null,t('clock')+' '+s.time),btn('×',()=>dialog.current.close(),{'aria-label':t('close')})),
         row('tabs',...['calendar','now','lore'].map(k=>btn(t(k),()=>show(k),{key:k,'aria-pressed':tab===k})),btn(t('chat')+' ↗',launch,{style:{flex:1,whiteSpace:'nowrap'}})),
+        h('details',null,h('summary',null,t('effects')),
+          h('label',null,h('input',{type:'checkbox',checked:whale,onChange:toggleWhale}),t('homeWhale')),
+          h('small',{style:{display:'block'}},t('moonHint'))),
         reminder?h('p',{role:'status'},'🎂 '+reminder):tab==='calendar'&&next&&h('p',null,t('next')+' · '+next.name+'　'+next.days+t('days'))),
         tab==='lore'&&h(Lore,{ctx,t,route:loreRoute,pick:pickLore,done:()=>{show('calendar');dialog.current?.close();}}),
         tab==='now'&&h('section',null,...s.activities.map(r=>h('article',{key:r.name},row(r.name,h('strong',null,r.name),h('em',null,r.label),h('small',null,r.range)),
@@ -151,7 +164,35 @@ window.__ModuleLoader__.load({id:'dsh-eminence',factory(require){
             r.id&&btn(t('remove'),()=>{if(window.confirm(t('confirm')+' '+r.name))commit(state.rows.filter(x=>x.id!==r.id));}))))),
       h(Chat,{state,commit,ctx,now,t,target,close:()=>{popup.current?.close();popup.current=null;openChat(null);}}));
   }
+  /* BLOOD MOON */
+  Object.assign(zh,{effects:'背景特效',homeWhale:'显示 DSH 首页像素鲸鱼',moonHint:'关闭后，点击深色首页空白处可触发红月。'});
+  Object.assign(en,{effects:'Background effects',homeWhale:'Show the DSH home pixel whale',moonHint:'When off, click empty space on the dark home screen to show the red moon.'});
   return {inject:['slots','locale','remote','remote.commands','remote.session','remote.models'],apply(ctx){
+    ctx.effect(()=>{
+      restoreWhale();
+      const style=document.createElement('style');
+      style.textContent=/* WALLPAPER */;
+      document.head.append(style);
+      return ()=>{style.remove();document.body.removeAttribute('data-eminence-whale');};
+    });
+    ctx.effect(installBloodMoon);
+    function Moon({size=24}){
+      return h('svg',{className:'eminence-moon',width:size,height:size,viewBox:'0 0 32 32','aria-hidden':true,fill:'currentColor'},
+        h('path',{d:'M21 2.8A14 14 0 1 0 29.5 21A12 12 0 0 1 21 2.8Z'}),
+        h('path',{d:'M23 5L24.6 11.4 29 13 24.6 14.6 23 21 21.4 14.6 17 13 21.4 11.4Z'}));
+    }
+    function Wordmark(){
+      return h('span',{className:'eminence-wordmark'},'影之实力者',h('small',null,'SHADOW'));
+    }
+    function HeroBrand(){
+      return h('span',{className:'eminence-hero'},h(Moon,{size:31}),
+        h('span',{className:'eminence-day'},'潜伏于影'),
+        h('span',{className:'eminence-night'},'狩猎阴影'),
+        h('small',null,'暗影庭园'));
+    }
+    for(const [name,component] of [['sidebar.brand.mark',Moon],['sidebar.brand.name',Wordmark],['conversation.hero.brand.mark',HeroBrand]]){
+      ctx.slots.inject(name,()=>ctx.slots.register({name,priority:-1},component));
+    }
     for(const [lang,dict] of Object.entries({zh,en}))ctx.effect(()=>ctx.locale.register('shadowRoom',lang,dict));
     const t=ctx.locale.bind('shadowRoom');
     ctx.slots.inject('shell.overlay',()=>ctx.slots.register({name:'shell.overlay',id:'shadow-room',order:80},()=>h(Panel,{t,ctx})));

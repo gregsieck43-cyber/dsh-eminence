@@ -1,7 +1,7 @@
 {
   "name": "dsh-eminence",
-  "version": "0.0.3",
-  "description": "DeepSeek Harness 的影实主题插件。当前提供个人房间作息、生日提醒，以及内置或自建角色的全年龄单人对话。",
+  "version": "0.0.4",
+  "description": "DeepSeek Harness 的影实主题插件。提供个人房间作息、生日提醒、全年龄单人对话，以及明暗两套聊天背景。",
   "type": "module",
   "main": "index.js",
   "icon": "./icon.svg",
@@ -44,6 +44,8 @@
     "client.js",
     "locale",
     "icon.svg",
+    "bg-light-v3.webp",
+    "bg-dark-v3.webp",
     "cordis.patch.yml",
     "README.md",
     "LICENSE",

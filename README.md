@@ -1,14 +1,20 @@
 # 影实（《想要成为影之实力者》）主题插件
 
-**版本:** [0.0.3](VERSION) · [更新日志](CHANGELOG.md)
+**版本:** [0.0.4](VERSION) · [更新日志](CHANGELOG.md)
 
 <p align="center">
   <img src="icon.svg" alt="影实月签" width="64">
 </p>
 
-DeepSeek Harness（DSH）插件。打开界面后，右侧会出现月签「影实」。当前可以按北京时间查看七影此刻在做什么、翻生日表，并和 17 位内置角色或自建角色进行全年龄单人对话。之后可能增加皮肤，以及影实主题的界面视觉元素。
+<p align="center">
+  <img src="bg-light-v3.webp" alt="浅色聊天背景 · 史莱姆装大肥鱼" width="420">
+  &nbsp;&nbsp;
+  <img src="bg-dark-v3.webp" alt="深色聊天背景 · 魔人化大肥鱼" width="420">
+</p>
 
-非官方粉丝插件，与原作官方无关。含剧透。轻小说口径以文库版为准。
+DeepSeek Harness（DSH）插件。打开界面后，右侧会出现月签「影实」。聊天区会铺上明暗两套背景：浅色是史莱姆装大肥鱼抱着穿鲸鱼毛绒装的史莱姆，深色是魔人化大肥鱼。可以按北京时间查看七影此刻在做什么、翻生日表，并和 17 位内置角色或自建角色进行全年龄单人对话。
+
+非官方粉丝插件，与原作官方无关。含剧透。轻小说口径以文库版为准。背景图是粉丝向重绘。
 
 资料站：[影实资料](https://minger-hsxz.github.io/shadow-garden-pages/) · [shadow-garden-pages](https://github.com/minger-hsxz/shadow-garden-pages)
 
@@ -50,6 +56,14 @@ dsh plugin --profile desktop remove dsh-eminence
 
 ## 功能
 
+### 聊天背景
+
+- 浅色主题用 `bg-light-v3.webp`，深色主题用 `bg-dark-v3.webp`。图已经写进 `client.js`，安装后不用再放素材。
+- 侧栏字标换成月牙 SVG 和「影之实力者」。首页标题浅色显示「潜伏于影」，深色显示「狩猎阴影」。这些图标是手写 SVG。
+- 默认隐藏 DSH 首页的像素鲸鱼。需要时，打开「影实」面板里的「背景特效」，勾选「显示 DSH 首页像素鲸鱼」。
+- 深色首页、且鲸鱼保持关闭时，大约每隔一两分钟会出现一次像素红月；也可以点首页空白处立刻触发。系统开了「减少动态效果」时不会播放。
+- 请不要和 [蓝色大肥鱼](https://github.com/qaz040619/dsh-bluefatfish) 同时启用。两边都会改聊天背景和侧栏字标。
+
 ### 个人房间与生日表
 
 - **个人房间**：暗影和七影的 24 小时作息。伽马、伊普西龙原表没有日程，这一栏会空着。
@@ -89,6 +103,9 @@ dsh plugin --profile desktop remove dsh-eminence
 | `index.js` | 宿主侧：工具、命令、角色回复 |
 | `client.js` | 浏览器侧界面，由 `build.js` 生成 |
 | `core.js` / `panel.js` / `chat.js` | 作息、面板与对话界面源码 |
+| `background.css` / `blood-moon.js` | 聊天背景、字标样式和深色红月 |
+| `bg-light-v3.webp` / `bg-dark-v3.webp` | 浅色、深色聊天背景原图 |
+| `icon.svg` | 月签和插件列表用的 SVG 图标 |
 | `data.json` | 生日与个人房间作息 |
 | `cards/` / `cards.json` | 通用规则和 17 张角色卡 |
 | `locale/` | 界面文案 |
@@ -105,6 +122,13 @@ node test.js
 
 改完 `cards/` 里的提示词后，先跑 `import-cards.js`，再跑 `build.js`。只安装使用的话，不必执行这些命令。
 
+## 出处与声明
+
+- 《想要成为影之实力者》的角色、设定和商标归原权利方。本插件与原作官方无关。
+- 背景里的大肥鱼形象，原始来源按[影实资料](https://github.com/minger-hsxz/shadow-garden-pages)的署名链：上游是 [上善无形](https://space.bilibili.com/4456176) 的鲸鱼娘「溟月」（[CC BY-NC-SA 4.0](https://www.bilibili.com/opus/1231977657712771073)），以及 [ZipZipPipe（胖次狐）](https://space.bilibili.com/4168597) 的女仆鲸鱼娘设定；Q 版造型直接参考 [这个刀子真甜](https://space.bilibili.com/23315338) 的 Q 版大肥鱼。史莱姆装和魔人化参照资料站 README 里的吉祥物变体重绘。完整说明见 [NOTICE.md](NOTICE.md)。
+- 聊天背景、侧栏字标和首页标题的做法，参考了 [蓝色大肥鱼](https://github.com/qaz040619/dsh-bluefatfish)（本机包名 `dsh-blue-fat-fish`）。背景图是本仓库重绘的。
+- 背景插画有 AI 参与绘制，只作非商业展示。上游形象须署名，并且只限非商业使用。
+
 ## 许可
 
-插件代码、自写提示词和结构化数据使用 [MIT](LICENSE)。角色、设定与商标归原权利方，见 [NOTICE.md](NOTICE.md)。
+插件代码、自写提示词和结构化数据使用 [MIT](LICENSE)。角色、设定、商标，以及背景插画所依据的角色形象，都不在 MIT 许可范围内，见 [NOTICE.md](NOTICE.md)。
