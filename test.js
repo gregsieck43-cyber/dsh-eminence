@@ -50,7 +50,8 @@ assert.equal(read('blood-moon.js').includes("localStorage.getItem(whaleKey)==='o
 assert.doesNotMatch(read('client.js')+read('panel.js')+read('cordis.patch.yml')+read('package.json'),/@local\/shadow-room|dsh-shadow-room/);
 assert.equal(d.birthdays.find(r=>r.name==='伊奥塔').profile_ref,undefined);
 for(const file of pkg.files.filter(f=>!f.includes('*')&&!['locale'].includes(f)))assert(read(file));
-for(const lang of ['en','zh'])assert(JSON.parse(read(`locale/${lang}.json`)).meta.title);
+assert.equal(JSON.parse(read('locale/zh.json')).meta.title,'《想要成为影之实力者》主题插件');
+assert.equal(JSON.parse(read('locale/en.json')).meta.title,'The Eminence in Shadow theme plugin');
 const cards=JSON.parse(read('cards.json'));
 assert.equal(cards.length,18);
 assert(read('client.js').includes(JSON.stringify({...d,names:cards.slice(1).map(c=>c.name)})));
