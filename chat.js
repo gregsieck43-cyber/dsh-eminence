@@ -24,7 +24,7 @@
     },[target,ctx]);
     return models;
   }
-  function Chat({state,commit,ctx,now,t,target,close}){
+  function Chat({busyRef,state,commit,ctx,now,t,target,close}){
     const names=[...new Set([...data.names,...state.profiles.map(p=>p.name)])];
     const [people,setPeople]=useState(()=>readChats(names)),[route,pick]=useState('');
     const saved=useRef(people),[warning,warn]=useState('');
@@ -35,7 +35,7 @@
       saved.current={...saved.current,...loaded};
       setPeople(old=>({...old,...loaded}));
     },[state.profiles]);
-    useEffect(()=>{warn(saveChats(people,saved));},[people]);
+    useEffect(()=>{busyRef.current=Object.values(people).some(p=>p.pending||p.moving);warn(saveChats(people,saved));},[people]);
     const models=useModelCatalog(ctx,target);
     if(!target||target.win?.closed)return null;
     const floating=!target.win;
@@ -132,7 +132,7 @@
       ()=>update({forceBirthday:!p.forceBirthday}),
       {disabled:p.pending||p.moving});
     function changeThread(i){setPeople(old=>({...old,[name]:switchChat(old[name],i)}));setDraft(null);}
-    return h('div',null,style,h('div',{className:'sr-row'},button(t('back'),()=>go(''),{disabled:p.pending}),h('strong',null,name+(s.birthday?' 🎂 '+t(p.forceBirthday?'birthdayManual':'birthdayNow'):'')),settings,h('small',null,s.range),p.sessionId&&button(t('restart'),()=>{if(owner.confirm(t('resetChat')))changeThread(-1);},{disabled:p.pending})),
+    return h('div',null,style,h('div',{className:'sr-row'},button(t('back'),()=>go(''),{disabled:p.pending}),h('strong',null,name+(s.birthday?' 🎂 '+t(p.forceBirthday?'birthdayManual':'birthdayNow'):'')),settings,h('small',null,s.range),(p.sessionId||history.length>0)&&button(t('restart'),()=>{if(owner.confirm(t('resetChat')))changeThread(-1);},{disabled:p.pending})),
       p.sessionId&&button(p.moving?t('wait'):t('transfer')+' · '+history.length,async()=>{
         if(busy.current)return;
         busy.current=true;update({moving:true,moveError:''});
@@ -142,7 +142,7 @@
       },{disabled:p.pending||p.moving||!history.length||!!p.text}),
       p.moveError&&h('small',{role:'alert'},p.moveError),
       p.sessionId&&h('small',null,t('native')),
-      !!p.archives?.length&&h('details',{key:name+(p.sessionId||'')},h('summary',null,t('past')+' · '+p.archives.length),p.archives.map((c,i)=>button((c.history[0]?.[0]||c.sessionId).slice(0,26)+' · '+c.history.length,()=>changeThread(i),{key:c.sessionId,disabled:p.pending||!!p.text}))),
+      !!p.archives?.length&&h('details',{key:name+(p.sessionId||'')},h('summary',null,t('past')+' · '+p.archives.length),p.archives.map((c,i)=>button((c.history[0]?.[0]||c.sessionId||t('past')).slice(0,26)+' · '+c.history.length,()=>changeThread(i),{key:c.sessionId||i,disabled:p.pending||!!p.text}))),
       s.ask?h('article',{role:'alert'},h('em',{style:{display:'inline-flex',alignItems:'center',gap:4}},moonMark(12),s.label),h('p',null,name+t('wake')),h('div',{className:'sr-row'},
         birthdayButton,button(t('no'),()=>go('')),button(t('yes'),()=>{update({wake:s.key,error:''});setDraft(null);}),p.manual&&button(t('restore'),()=>update({manual:'',wake:null,error:''})))):
       h('div',null,

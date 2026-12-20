@@ -30,8 +30,13 @@ assert.doesNotMatch(await tool.execute({view:'now'}),/伽马|伊普西龙|暂无
 assert.match(await tool.execute({view:'birthdays'}),/1\/10 暗影/);
 const pkg=JSON.parse(read('package.json'));
 assert.equal(pkg.name,'dsh-eminence');
-assert.equal(pkg.version,'0.0.4');
+assert.equal(pkg.version,'0.0.5');
 assert.equal(read('VERSION').trim(),pkg.version);
+assert.match(read('README.md'),/\[0\.0\.5\]\(VERSION\)/);
+assert.match(read('CHANGELOG.md'),/## \[0\.0\.5\]/);
+assert.match(read('client.js'),/欢迎来到暗影庭院/);
+assert.match(read('client.js'),/ces-slider-root/);
+assert.match(read('client.js'),/庭院经费/);
 assert.equal(pkg.private,undefined);
 assert.equal(pkg.dsh.bundle.patch,'./cordis.patch.yml');
 assert.match(read('cordis.patch.yml'),/name: dsh-eminence/);
@@ -219,3 +224,54 @@ console.log('PASS: calendar, 192 slots, leap day, midnight, host tool, package')
   console.log('PASS: lore workspace, default and selected models, selection and prompt failures');
 }
 
+
+// Run the built client against two independent in-memory browser stores.
+{
+  const store=new Map();
+  let failKey;
+  const localStorage={
+    get length(){return store.size;},
+    key:i=>[...store.keys()][i],
+    getItem:k=>store.get(k)??null,
+    setItem(k,v){if(k===failKey)throw Error('quota');store.set(k,v);},
+    removeItem:k=>store.delete(k)
+  };
+  let api;
+  const win={localStorage,__ModuleLoader__:{load({factory}){api=factory(()=>({}));}}};
+  const source=read('client.js').replace('  return {inject:', '  return {exportRoom,planRoom,applyRoom,load,chatKey,key,readChats,saveChats,switchChat}; return {inject:');
+  new Function('window','localStorage',source)(win,localStorage);
+  const {key,chatKey,exportRoom,planRoom,applyRoom,load,readChats,switchChat,saveChats}=api;
+  const name='测试角色',history=[['你好','欢迎']],profile={name,prompt:'自定义',special:'生日'};
+  store.set(key,JSON.stringify({rows:[{name,month:2,day:29,id:'old'}],profiles:[profile],lead:false}));
+  store.set(chatKey(name),JSON.stringify({sessionId:'old-device',history,archives:[{sessionId:'old-device-2',history:[['a','b']]}]}));
+  assert.deepEqual(exportRoom(false).chats,[]);
+  const file=JSON.parse(JSON.stringify(exportRoom(true)));
+  assert(!JSON.stringify(file).includes('old-device'));
+  store.clear();
+  failKey=key;
+  assert.throws(()=>applyRoom(planRoom(file)),/quota/);
+  assert.equal(store.size,0);
+  failKey=undefined;
+  for(const bad of [{format:'future'},{rows:[{name,month:2,day:30}]},{profiles:[{}]},{chats:[{name,threads:[{history:[1]}]}]}]){
+    assert.throws(()=>planRoom({...file,...bad}));
+  }
+  assert.equal(store.size,0);
+  const plan=planRoom(file);
+  assert.deepEqual(plan.counts,[1,1,2,0]);
+  applyRoom(plan);
+  assert.equal(load().lead,false);
+  assert.notEqual(load().rows[0].id,'old');
+  assert.deepEqual(load().profiles,[profile]);
+  assert.deepEqual(planRoom(file).counts,[0,0,0,4]);
+  const people=readChats([name]),current=people[name];
+  assert.equal(current.sessionId,'');
+  assert.deepEqual(current.history,history);
+  assert.deepEqual(switchChat(current,0).archives[0].history,history);
+  assert.equal(saveChats({[name]:{...current,sessionId:'new-device'}},{current:people}),'');
+  const other={...file,profiles:[{...profile,prompt:'different'}],chats:[{name,threads:[{history:[['x','y']]}]}]};
+  applyRoom(planRoom(other));
+  assert.deepEqual(load().profiles,[profile]);
+  assert.equal(readChats([name])[name].sessionId,'new-device');
+  assert.equal(readChats([name])[name].archives.length,2);
+  console.log('PASS: migration, optional chats, duplicate and invalid files, rollback, local conflicts');
+}

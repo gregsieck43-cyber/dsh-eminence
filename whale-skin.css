@@ -1,0 +1,38 @@
+/* dsh-whale-widget 0.4.2. Keep the widget's own img, events and role URL. */
+body .dshwv-root .dshwv-body > img.dshwv-img:is([src="/dsh-whale/image.png"],[src^="/dsh-whale/image.png?"]) {
+  content:url(data:image/webp;base64,@slime);
+}
+body[data-ds-dark-theme] .dshwv-root .dshwv-body > img.dshwv-img:is([src="/dsh-whale/image.png"],[src^="/dsh-whale/image.png?"]) {
+  content:url(data:image/webp;base64,@demon);
+}
+body:has(.dshwv-root img.dshwv-img:is([src="/dsh-whale/image.png"],[src^="/dsh-whale/image.png?"])) {
+  --fish-paper:#f8fbff;
+  --fish-ink:#274485;
+  --fish-line:#527ac5;
+  --fish-soft:#e5eeff;
+  --fish-action:#385cac;
+}
+body[data-ds-dark-theme]:has(.dshwv-root img.dshwv-img:is([src="/dsh-whale/image.png"],[src^="/dsh-whale/image.png?"])) {
+  --fish-paper:#30202c;
+  --fish-ink:#ffdae2;
+  --fish-line:#d56381;
+  --fish-soft:#50273b;
+  --fish-action:#ac3052;
+}
+body:has(.dshwv-root img.dshwv-img:is([src="/dsh-whale/image.png"],[src^="/dsh-whale/image.png?"])) {
+  & .dshwv-pop :is(.dshwv-bshape,.dshwv-b1,.dshwv-b2)[fill="#ffffff" i][stroke="#203170" i] {
+    fill:var(--fish-paper);stroke:var(--fish-line);
+  }
+  & .dshwv-pop:has(.dshwv-bshape[fill="#ffffff" i][stroke="#203170" i]) .dshwv-text {color:var(--fish-ink)}
+  & .dshwv-menu-btn, & .dshwv-menu .dshwv-roleimport {background:var(--fish-action);color:white}
+  & .dshwv-menu, & .dshwv-rolelist {
+    background:var(--fish-paper);border-color:var(--fish-line);color:var(--fish-ink);
+    box-shadow:0 8px 28px #10092133;
+  }
+  & :is(.dshwv-menu-row,.dshwv-ver,.dshwv-roleitem) {color:var(--fish-ink)}
+  & .dshwv-menu :is(.dshwv-number,.dshwv-rolebtn,.dshwv-sound) {
+    background:var(--fish-soft);color:var(--fish-ink);border-color:var(--fish-line);
+  }
+  & .dshwv-menu :is(.dshwv-check,.dshwv-range) {accent-color:var(--fish-line)}
+  & .dshwv-roleitem:hover {background:var(--fish-soft)}
+}

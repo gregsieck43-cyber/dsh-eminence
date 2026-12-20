@@ -1,5 +1,6 @@
 window.__ModuleLoader__.load({id:'dsh-eminence',factory(require){
   const {createElement:h,useState,useEffect,useRef}=require('react');
+  /* INTRO */
   const key='shadow-room.personal.v1';
   const zh={title:'影实',calendar:'生日表',now:'看看影实角色在干什么',today:'今天生日',soon:'明天生日',days:'天后',empty:'暂无记录',close:'关闭',add:'添加',edit:'编辑',remove:'删除',cancel:'取消',save:'保存',name:'角色名',date:'月-日',clock:'北京时间',local:'仅保存在此浏览器 · 日期如 01-10',lead:'提前一天提醒',invalid:'请检查角色名和日期（MM-DD）',duplicate:'已有同名同日的角色',error:'无法读取或保存本地数据，未覆盖原记录',confirm:'确认删除？',stale:'记录已变更，请重新编辑'};
   const en={title:'Shadow',calendar:'Birthdays',now:'Current activities',today:'Birthday today',soon:'Birthday tomorrow',days:' days away',empty:'No record',close:'Close',add:'Add',edit:'Edit',remove:'Remove',cancel:'Cancel',save:'Save',name:'Character',date:'MM-DD',clock:'Beijing time',local:'This browser only · use MM-DD',lead:'Also remind one day early',invalid:'Check name and date (MM-DD)',duplicate:'Already on the calendar',error:'Browser storage unavailable or invalid. Nothing overwritten.',confirm:'Remove?',stale:'Data changed. Edit again.'};
@@ -73,7 +74,36 @@ window.__ModuleLoader__.load({id:'dsh-eminence',factory(require){
         h('button',{type:'submit',disabled:busy||invalid||!id||!query.trim()},t(busy?'finding':'findLore')),
         failed&&h('p',{role:'alert'},t(failed))));
   }
+  /* MIGRATION */
   function Panel({t,ctx}){
+    const [includeChats,include]=useState(false),[notice,notify]=useState(''),[revision,reload]=useState(0);
+    const fileInput=useRef(null),chatBusy=useRef(false);
+    function download(){
+      try{
+        const blob=new Blob([JSON.stringify(exportRoom(includeChats),null,2)],{type:'application/json'});
+        const a=document.createElement('a');
+        a.href=URL.createObjectURL(blob);
+        a.download='dsh-eminence-'+new Date().toISOString().replace(/[:.]/g,'-')+'.json';
+        document.body.append(a);a.click();a.remove();
+        setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+        notify('');
+      }catch{notify(t('badBackup'));}
+    }
+    async function upload(e){
+      const file=e.target.files[0];
+      e.target.value='';
+      if(!file)return;
+      notify('');
+      try{
+        const plan=planRoom(JSON.parse((await file.text()).replace(/^\uFEFF/,'')));
+        if(chatBusy.current||target||popup.current&&!popup.current.closed)return notify(t('closeChat'));
+        const summary=t('counts')+' · '+plan.counts.join(' / ');
+        if(!window.confirm(t('importHint')+'\n'+summary))return;
+        applyRoom(plan);
+        set(load());reset();restoreWhale();setWhale(document.body.hasAttribute('data-eminence-whale'));
+        setIntro(introEnabled());if(plan.counts[2])reload(n=>n+1);notify(t('doneImport')+' · '+summary);
+      }catch{notify(t('badBackup'));}
+    }
     const [whale,setWhale]=useState(()=>document.body.hasAttribute('data-eminence-whale'));
     function toggleWhale(e){
       const enabled=e.target.checked;
@@ -81,6 +111,7 @@ window.__ModuleLoader__.load({id:'dsh-eminence',factory(require){
       setWhale(enabled);
       try{localStorage.setItem(whaleKey,enabled?'on':'off');}catch{warn('error');}
     }
+    const [intro,setIntro]=useState(introEnabled);
     const [loreRoute,pickLore]=useState('');
     const [target,openChat]=useState(null),popup=useRef(null);
     useEffect(()=>()=>{popup.current?.close();},[]);
@@ -145,7 +176,16 @@ window.__ModuleLoader__.load({id:'dsh-eminence',factory(require){
       h('dialog',{ref:dialog,className:'shadow-room-v1','aria-label':t('title'),onKeyDown:e=>e.stopPropagation(),onClick:e=>{if(e.target!==dialog.current)return;const r=e.target.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)e.target.close();}},
         h('header',null,row('header',h('strong',{style:{display:'inline-flex',alignItems:'center',gap:6}},moonMark(18),t('title')),h('small',null,t('clock')+' '+s.time),btn('×',()=>dialog.current.close(),{'aria-label':t('close')})),
         row('tabs',...['calendar','now','lore'].map(k=>btn(t(k),()=>show(k),{key:k,'aria-pressed':tab===k})),btn(t('chat')+' ↗',launch,{style:{flex:1,whiteSpace:'nowrap'}})),
+        h('details',null,h('summary',null,t('migration')),
+          h('small',{style:{display:'block'}},t('privateHint')),
+          h('label',null,h('input',{type:'checkbox',checked:includeChats,onChange:e=>include(e.target.checked)}),t('withChats')),
+          h('input',{hidden:true,type:'file',accept:'.json,application/json',ref:fileInput,onChange:upload}),
+          row('backup',btn(t('download'),download),btn(t('upload'),()=>fileInput.current.click())),
+          notice&&h('small',{role:'status'},notice)),
         h('details',null,h('summary',null,t('effects')),
+          h('label',null,h('input',{type:'checkbox',checked:intro,onChange:()=>{
+            try{localStorage.setItem(introKey,intro?'off':'on');setIntro(!intro);}catch{warn('error');}
+          }}),t('intro')),
           h('label',null,h('input',{type:'checkbox',checked:whale,onChange:toggleWhale}),t('homeWhale')),
           h('small',{style:{display:'block'}},t('moonHint'))),
         reminder?h('p',{role:'status'},'🎂 '+reminder):tab==='calendar'&&next&&h('p',null,t('next')+' · '+next.name+'　'+next.days+t('days'))),
@@ -162,11 +202,11 @@ window.__ModuleLoader__.load({id:'dsh-eminence',factory(require){
           s.birthdays.map(r=>h('div',{className:'sr-row sr-birth',key:r.id||date(r)+r.name},h('time',null,date(r)),h('strong',null,r.name),h('small',null,r.days?r.days+t('days'):t('todayShort')),
             r.id&&btn(t('edit'),()=>{edit(r.id);form.current.parentElement.open=true;const f=form.current.elements;f.character.value=r.name;f.birthday.value=date(r);f.character.focus();form.current.closest('section').scrollTop=0;}),
             r.id&&btn(t('remove'),()=>{if(window.confirm(t('confirm')+' '+r.name))commit(state.rows.filter(x=>x.id!==r.id));}))))),
-      h(Chat,{state,commit,ctx,now,t,target,close:()=>{popup.current?.close();popup.current=null;openChat(null);}}));
+      h(Chat,{key:revision,busyRef:chatBusy,state,commit,ctx,now,t,target,close:()=>{popup.current?.close();popup.current=null;openChat(null);}}));
   }
   /* BLOOD MOON */
-  Object.assign(zh,{effects:'背景特效',homeWhale:'显示 DSH 首页像素鲸鱼',moonHint:'关闭后，点击深色首页空白处可触发红月。'});
-  Object.assign(en,{effects:'Background effects',homeWhale:'Show the DSH home pixel whale',moonHint:'When off, click empty space on the dark home screen to show the red moon.'});
+  Object.assign(zh,{intro:'启动时播放魔力回路',effects:'背景特效',homeWhale:'显示 DSH 首页像素鲸鱼',moonHint:'关闭后，点击深色首页空白处可触发红月。'});
+  Object.assign(en,{intro:'Play magic circuits on startup',effects:'Background effects',homeWhale:'Show the DSH home pixel whale',moonHint:'When off, click empty space on the dark home screen to show the red moon.'});
   return {inject:['slots','locale','remote','remote.commands','remote.session','remote.models'],apply(ctx){
     ctx.effect(()=>{
       restoreWhale();
@@ -176,6 +216,85 @@ window.__ModuleLoader__.load({id:'dsh-eminence',factory(require){
       return ()=>{style.remove();document.body.removeAttribute('data-eminence-whale');};
     });
     ctx.effect(installBloodMoon);
+    ctx.effect(installIntro);
+    ctx.effect(()=>{
+      const widget='.dshwv-root';
+      const original=new Map();
+      function restore(node,title){
+        if(node.data==='庭院经费')node.data=title;
+        original.delete(node);
+      }
+      function updateTitle(){
+        const active=new Set();
+        for(const root of document.querySelectorAll(widget)){
+          if(!root.querySelector('img.dshwv-img:is([src="/dsh-whale/image.png"],[src^="/dsh-whale/image.png?"])'))continue;
+          for(const el of root.querySelectorAll('.dshwv-text :is(.dshwv-label,.dshwv-trow,.dshwv-trowtx)')){
+            const node=el.firstChild;
+            if(el.childNodes.length!==1||node.nodeType!==3)continue;
+            if(/^DeepSeek\s*余额$/i.test(node.data.trim())){
+              original.set(node,node.data);
+              node.data='庭院经费';
+            }
+            if(node.data==='庭院经费')active.add(node);
+          }
+        }
+        for(const [node,title] of original)if(!active.has(node))restore(node,title);
+      }
+      const observer=new MutationObserver(records=>{
+        for(const r of records){
+          const el=r.target.nodeType===1?r.target:r.target.parentElement;
+          if(el?.closest(widget)||[...r.addedNodes,...r.removedNodes].some(n=>
+            n.nodeType===1&&(n.matches(widget)||n.querySelector(widget)))){
+            updateTitle();break;
+          }
+        }
+      });
+      updateTitle();
+      observer.observe(document.body,{childList:true,subtree:true,characterData:true,attributeFilter:['src']});
+      return ()=>{observer.disconnect();for(const [node,title] of original)restore(node,title);};
+    });
+    ctx.effect(()=>{
+      // The slider releases its seat attribute when the picker closes.
+      // Keep tracking the host button even before the first menu open.
+      const button='button[aria-haspopup="menu"]';
+      const seat=button+' span, [data-ces-seat-levels]', host='[data-ces-part="host"]';
+      const marker='data-eminence-level';
+      const levels=new Map([
+        ['minimal',0],['low',0],['低',0],['medium',1],['中',1],
+        ['high',2],['高',2],['extrahigh',3],['xhigh',3],['max',3],['极高',3],['超高',3]
+      ]);
+      const paint=el=>{
+        const label=(el.getAttribute('data-ces-preview')||el.textContent).toLowerCase().replace(/[\s_-]/g,'');
+        if(levels.has(label))el.setAttribute(marker,levels.get(label));
+        else el.removeAttribute(marker);
+      };
+      function scan(node){
+        if(node.matches(seat))paint(node);
+        node.querySelectorAll(seat).forEach(paint);
+        const markRow=slider=>{
+          const value=slider.parentElement?.querySelector('span[class*="cellValue"]');
+          if(value)paint(value);
+        };
+        if(node.matches(host))markRow(node);
+        node.querySelectorAll(host).forEach(markRow);
+      }
+      scan(document.body);
+      const observer=new MutationObserver(records=>{
+        for(const record of records){
+          const el=record.target.nodeType===1?record.target:record.target.parentElement;
+          if(!el)continue;
+          if(record.attributeName==='aria-haspopup'){
+            el.querySelectorAll('span['+marker+']').forEach(node=>node.removeAttribute(marker));
+            if(el.matches(button))scan(el);
+          }else if(el.matches(seat+', ['+marker+']'))paint(el);
+          for(const node of record.addedNodes)if(node.nodeType===1)scan(node);
+          for(const node of record.removedNodes)if(node.nodeType===1&&node.matches(host))
+            el.querySelector('span[class*="cellValue"]')?.removeAttribute(marker);
+        }
+      });
+      observer.observe(document.body,{subtree:true,childList:true,characterData:true,attributeFilter:['data-ces-preview','data-ces-seat-levels','aria-haspopup']});
+      return ()=>{observer.disconnect();document.querySelectorAll('['+marker+']').forEach(el=>el.removeAttribute(marker));};
+    });
     function Moon({size=24}){
       return h('svg',{className:'eminence-moon',width:size,height:size,viewBox:'0 0 32 32','aria-hidden':true,fill:'currentColor'},
         h('path',{d:'M21 2.8A14 14 0 1 0 29.5 21A12 12 0 0 1 21 2.8Z'}),

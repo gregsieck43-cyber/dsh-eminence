@@ -79,3 +79,19 @@ body[data-ds-dark-theme] .eminence-night { display:inline }
   .eminence-blood-moon {left:46%;top:20%}
 }
 body:not([data-eminence-whale]) canvas[data-home-whale] { display:none !important; }
+
+/* DSH accent controls, including the composer and workspace sidebar.
+   Keep neutral icons, semantic status colors and disabled opacity native. */
+html body[data-ds-dark-theme] {
+  --eminence-accent: #ff8294;
+  --dsw-static-deepseek-400: var(--eminence-accent) !important;
+  --dsw-static-deepseek-450: #ff607a !important;
+  --dsw-static-deepseek-500: #dc3959 !important;
+  --dsw-alias-state-business-primary: var(--eminence-accent) !important;
+  --dsw-alias-state-business-tertiary: #492431 !important;
+  --dsw-alias-button-info-fill: #ff637c !important;
+  --dsw-alias-button-info-hover: #ff899a !important;
+  --dsw-alias-brand-primary-new-colorprimary-new-color: #ff637c !important;
+  --dsw-alias-link: var(--eminence-accent) !important;
+  --ds-sidebar-accent: var(--eminence-accent) !important;
+}

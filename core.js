@@ -31,7 +31,7 @@ export function saveChats(people,saved){
 export function switchChat(p,index=-1){
   const archives=[...(p.archives||[])];
   const next=index<0?{}:archives.splice(index,1)[0];
-  if(p.sessionId)archives.unshift({sessionId:p.sessionId,history:p.history||[]});
+  if(p.sessionId||p.history?.length)archives.unshift({sessionId:p.sessionId,history:p.history||[]});
   return {sessionId:next.sessionId,history:next.history||[],archives};
 }
 export async function continueInDSH(ctx,input){
