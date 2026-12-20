@@ -24,7 +24,7 @@ DeepSeek Harness（DSH）插件。打开界面后，右侧会出现月签「影�
 dsh plugin --profile desktop add github:minger-hsxz/dsh-eminence
 ```
 
-仓库根目录已经带有构建好的 `client.js`，安装时不用再跑构建。
+目前暂未发布到 npm，请从 GitHub 或本地目录安装。仓库根目录已经带有构建好的 `client.js`，安装时不用再跑构建。
 
 从本地目录安装：
 

@@ -4,8 +4,6 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)。
 
-## [未发布]
-
 ## [0.0.3] — 2026-12-20
 
 - 新增「影实 → 资料检索」：可联动[影实资料](https://minger-hsxz.github.io/shadow-garden-pages/)，在 DSH 里检索时间线和角色档案，方便查公开信息源较少的设定与剧情。可指定服务商和模型，答案带出处，在新会话里查看，追问沿用同一套查阅规则，普通会话不受影响。
