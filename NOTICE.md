@@ -23,7 +23,7 @@
 
 ## 参考插件
 
-聊天背景铺法、侧栏字标和首页标题，参考了 [蓝色大肥鱼](https://github.com/qaz040619/dsh-bluefatfish)（包名 `dsh-blue-fat-fish`，作者 qaz040619）。本仓库使用自己重绘的背景图。两边不要同时启用。
+聊天背景铺法、侧栏字标和首页标题，参考了 [蓝色大肥鱼](https://github.com/qaz040619/dsh-bluefatfish)（包名 `dsh-blue-fat-fish`，作者 qaz040619）。本仓库使用自己重绘的背景图。不建议和其他改背景类插件同时开。
 
 侧栏月牙、首页标题旁的标记，以及插件图标 `icon.svg`，是本仓库手写的 SVG。
 

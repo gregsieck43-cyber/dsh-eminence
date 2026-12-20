@@ -7,9 +7,11 @@
 </p>
 
 <p align="center">
-  <img src="bg-light-v3.webp" alt="浅色聊天背景 · 史莱姆装大肥鱼" width="420">
-  &nbsp;&nbsp;
-  <img src="bg-dark-v3.webp" alt="深色聊天背景 · 魔人化大肥鱼" width="420">
+  <img src="bg-light-v3.webp" alt="浅色聊天背景 · 史莱姆装大肥鱼" width="640">
+</p>
+
+<p align="center">
+  <img src="bg-dark-v3.webp" alt="深色聊天背景 · 魔人化大肥鱼" width="640">
 </p>
 
 DeepSeek Harness（DSH）插件。打开界面后，右侧会出现月签「影实」。聊天区会铺上明暗两套背景：浅色是史莱姆装大肥鱼抱着穿鲸鱼毛绒装的史莱姆，深色是魔人化大肥鱼。可以按北京时间查看七影此刻在做什么、翻生日表，并和 17 位内置角色或自建角色进行全年龄单人对话。
@@ -62,7 +64,7 @@ dsh plugin --profile desktop remove dsh-eminence
 - 侧栏字标换成月牙 SVG 和「影之实力者」。首页标题浅色显示「潜伏于影」，深色显示「狩猎阴影」。这些图标是手写 SVG。
 - 默认隐藏 DSH 首页的像素鲸鱼。需要时，打开「影实」面板里的「背景特效」，勾选「显示 DSH 首页像素鲸鱼」。
 - 深色首页、且鲸鱼保持关闭时，大约每隔一两分钟会出现一次像素红月；也可以点首页空白处立刻触发。系统开了「减少动态效果」时不会播放。
-- 请不要和 [蓝色大肥鱼](https://github.com/qaz040619/dsh-bluefatfish) 同时启用。两边都会改聊天背景和侧栏字标。
+- 不建议和其他改背景类插件同时开。
 
 ### 个人房间与生日表
 
