@@ -1,6 +1,6 @@
 # 影实（《想要成为影之实力者》）主题插件
 
-**版本:** [0.0.5](VERSION) · [更新日志](CHANGELOG.md)
+**版本:** [0.0.6](VERSION) · [更新日志](CHANGELOG.md)
 
 <p align="center">
   <img src="icon.svg" alt="影实月签" width="64">
@@ -97,7 +97,7 @@ dsh plugin --profile desktop remove dsh-eminence
 
 ### 余额挂件联动
 
-安装并启用 [小鲸鱼余额挂件](https://github.com/MeteorNOX/DeepSeek-Balance-Whale-Widget)（包名 `dsh-whale-widget`）后，选择默认角色「小鲸鱼」，浅色显示史莱姆装，深色显示魔人化。经典气泡和挂件菜单跟随配色；默认标题「DeepSeek 余额」会显示成「庭院经费」。手动选择自定义角色会退出联动。影实不写入挂件配置，也不访问余额接口。点击命中仍由原挂件按默认角色轮廓计算，发梢等边缘可能有偏差。
+安装并启用 [小鲸鱼余额挂件](https://github.com/MeteorNOX/DeepSeek-Balance-Whale-Widget)（包名 `dsh-whale-widget`）后，选择默认角色「小鲸鱼」，浅色显示史莱姆装，深色显示魔人化。经典气泡和挂件菜单跟随配色；默认标题「DeepSeek 余额」会显示成「庭院经费」。默认角色的部分经典气泡会换成影实台词，金额那一行用较短的句子。手动选择自定义角色会退出联动。影实不写入挂件配置，也不访问余额接口。点击命中仍由原挂件按默认角色轮廓计算，发梢等边缘可能有偏差。
 
 ### 推理等级滑条联动
 

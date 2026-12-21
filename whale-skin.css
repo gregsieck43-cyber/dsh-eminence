@@ -36,3 +36,17 @@ body:has(.dshwv-root img.dshwv-img:is([src="/dsh-whale/image.png"],[src^="/dsh-w
   & .dshwv-menu :is(.dshwv-check,.dshwv-range) {accent-color:var(--fish-line)}
   & .dshwv-roleitem:hover {background:var(--fish-soft)}
 }
+
+/* The widget sizes the original sentence before our draw. Reflow only the replacement. */
+.dshwv-text:has([data-eminence-line]) {container-type:size}
+.dshwv-text [data-eminence-line] {
+  box-sizing:border-box;
+  max-width:96% !important;
+  white-space:normal !important;
+  overflow-wrap:anywhere !important;
+  text-wrap:balance;
+  line-height:1.2 !important;
+  font-size:min(11cqw,30cqh) !important;
+}
+.dshwv-text [data-eminence-line="short"] {font-size:min(14cqw,40cqh) !important}
+.dshwv-text [data-eminence-line="long"] {font-size:min(9cqw,23cqh) !important}

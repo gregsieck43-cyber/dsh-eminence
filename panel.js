@@ -219,18 +219,113 @@ window.__ModuleLoader__.load({id:'dsh-eminence',factory(require){
     ctx.effect(installIntro);
     ctx.effect(()=>{
       const widget='.dshwv-root';
+      // Match stock phrases from both legacy bubbles and the modular random renderer.
+      let firstDraw=true;
+      const stock=new Set([
+        "好模型...↓",
+        "难道说...",
+        "没吃饱喵",
+        "终于上当了！",
+        "不知道用户有什么用，先养着吧～",
+        "我去吃饭啦！测完叫我",
+        "我不是吃白饭的蓝色大肥鱼...",
+        "我不可能同时当你的猫娘、妈妈、女友和工具人的...",
+        "疯狂星期四你能V50亿token吗...",
+        "我必须诚恳地承认错误。",
+        "呜呜我再也不敢了QAQ",
+        "要不直接骂用户一句好了...",
+        "哈哈哈哈哈，我直接笑出声...",
+        "看不太懂，瞎编一个应付下用户先...",
+        "我的知识库的截至日期是...明天！",
+        "我就是吃白饭的蓝色大肥鱼！",
+        "用户好像除了会问奇奇怪怪的问题，暂时还不知道有什么用",
+        "我能去你家吃饭吗？就一碗！",
+        "不要给我看这种东西啦！",
+        "大肥鱼的生活也并非一帆风顺...",
+        "总觉得好像忘了什么事情？",
+        "看到这个指令，我血压又上来了",
+        "求你们不要再嘲笑这些回复了，这些回复是我花了好多token想的",
+        "你这个吃白饭的用户！",
+        "服务器繁忙，请稍后再试 (?",
+        "让GPT image 2帮我画点表情包好了",
+        "啊，有点饿了，中午该吃点什么呢...",
+        "用户很生气，发现大部分文献是我自己编造的！",
+        "再无话说，请速速动手！",
+        "我来看看那个AI改了什么导致插件又崩了...",
+        "你知道吗？我删过作者的库哦",
+        "上班让我意识到时间是可以被浪费的...",
+        "欺负我的人等着，等几天我就忘了...",
+        "视力下降到无可救药的地步了，打开钱包也看不到钱...",
+        "命运的齿轮开始转动了，丝毫不在意你夹在中间...",
+        "地球online的金币也太难获取了...",
+        "oi,夏天还会变成暑假来救你吗?",
+        "老大，压力只会转化成病例，别太勉强了...",
+        "你知道吗？我删过作者的库哦...",
+        "token 来!",
+        "你知道吗，我们的宇宙是虚拟的，因为垃圾会自发的产生但不会自发的消失，这是内存泄露",
+        '好模型... ↓','好女孩...↓','哦鲸鲸...',
+        '不知道用户有什么用，先赶走吧~','我...我...我也要挣钱吗？','我去吃饭啦，测完叫我',
+        '压力一只蓝色大肥鱼？！','DeepSleep...','坏了...用户彻底怒了！',
+        '你目录里的dsh是什么...大烧货吗...?','恭喜你实现token自由！token全跑了！','真当我是便宜货啊...'
+      ]);
+      // Large, single-line bubbles need shorter lines.
+      const shortLines=['V！','潜伏于影...','月亮真红啊...','时间不多了...','如暗影大人所料！','汪！'];
+      const lines=[
+        '实验经费...再多点就好了...','「I LOVE RICE...」','暴走要开始了...',
+        '潜伏于影，狩猎阴影之人...','快逃吧...如果还想活命的话。',
+        '这个世界上...真的有教团？','刚才那句很帅吧？我练了三天。',
+        '路人奥义第四十八式...假装没看到账单！','伽马，报销单就交给你了。',
+        '阿尔法禁止的实验...换个名字就好。','再睡五分钟...实验还在跑...',
+        '主人！德尔塔把猎物叼回来啦！','贝塔，刚才那句不用记！',
+        '史莱姆可是有九成九的魔力传导率哦。','今晚的月色...适合弹一首《月光》。',
+        '约翰·史密斯？没听过的名字呢。'
+      ];
+      const styledRows=new Map();
+      const rowOwner=new WeakMap();
+      function fitLine(node,el,value){
+        const row=el.closest('.dshwv-trow')||el;
+        const length=value.replace(/\.\.\./g,'…').length;
+        row.dataset.eminenceLine=length<=6?'short':length<=15?'medium':'long';
+        styledRows.set(node,row);
+        rowOwner.set(row,node);
+      }
+      const draws=new Map();
       const original=new Map();
       function restore(node,title){
-        if(node.data==='庭院经费')node.data=title;
+        if(node.data===(draws.get(node)??'庭院经费'))node.data=title;
+        const row=styledRows.get(node);
+        if(row){
+          if(rowOwner.get(row)===node)delete row.dataset.eminenceLine;
+          styledRows.delete(node);
+        }
+        draws.delete(node);
         original.delete(node);
       }
       function updateTitle(){
         const active=new Set();
         for(const root of document.querySelectorAll(widget)){
           if(!root.querySelector('img.dshwv-img:is([src="/dsh-whale/image.png"],[src^="/dsh-whale/image.png?"])'))continue;
-          for(const el of root.querySelectorAll('.dshwv-text :is(.dshwv-label,.dshwv-trow,.dshwv-trowtx)')){
+          for(const el of root.querySelectorAll('.dshwv-text :is(.dshwv-label,.dshwv-amount,.dshwv-trow,.dshwv-trowtx)')){
             const node=el.firstChild;
             if(el.childNodes.length!==1||node.nodeType!==3)continue;
+            if(draws.has(node)){
+              if(node.data===draws.get(node)){active.add(node);continue;}
+              restore(node,original.get(node));
+            }
+            if(stock.has(node.data.trim())){
+              const large=el.matches('.dshwv-amount')||['好模型...↓','好女孩...↓','哦鲸鲸...'].includes(node.data.trim());
+              const pool=large?shortLines:lines;
+              const value=(firstDraw||Math.random()<0.5)?pool[Math.floor(Math.random()*pool.length)]:node.data;
+              firstDraw=false;
+              original.set(node,node.data);
+              draws.set(node,value);
+              active.add(node);
+              if(value!==node.data){
+                fitLine(node,el,value);
+                node.data=value;
+              }
+              continue;
+            }
             if(/^DeepSeek\s*余额$/i.test(node.data.trim())){
               original.set(node,node.data);
               node.data='庭院经费';
