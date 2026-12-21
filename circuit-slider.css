@@ -62,3 +62,16 @@ body[data-ds-dark-theme] [data-eminence-level] {
 [data-eminence-level="1"]{--level-ink:#ffa093}
 [data-eminence-level="2"]{--level-ink:#ff7883}
 [data-eminence-level="3"]{--level-ink:#ff5471}
+
+/* Keep the original four-character label for the host's row lookup. */
+button[role="menuitem"]:has(> [data-ces-part="host"]) [data-eminence-effort] {
+  position:relative;
+  visibility:hidden;
+}
+button[role="menuitem"]:has(> [data-ces-part="host"]) [data-eminence-effort]::after {
+  content:"魔力等级";
+  position:absolute;
+  inset:0;
+  visibility:visible;
+  white-space:nowrap;
+}

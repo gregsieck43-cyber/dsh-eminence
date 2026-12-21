@@ -272,6 +272,9 @@ window.__ModuleLoader__.load({id:'dsh-eminence',factory(require){
         if(node.matches(seat))paint(node);
         node.querySelectorAll(seat).forEach(paint);
         const markRow=slider=>{
+          // The slider locates this row by its original textContent.
+          const label=Array.from(slider.parentElement?.querySelectorAll('span')||[]).find(el=>el.textContent.trim());
+          if(label?.textContent.trim()==='推理等级')label.setAttribute('data-eminence-effort','');
           const value=slider.parentElement?.querySelector('span[class*="cellValue"]');
           if(value)paint(value);
         };
@@ -293,7 +296,10 @@ window.__ModuleLoader__.load({id:'dsh-eminence',factory(require){
         }
       });
       observer.observe(document.body,{subtree:true,childList:true,characterData:true,attributeFilter:['data-ces-preview','data-ces-seat-levels','aria-haspopup']});
-      return ()=>{observer.disconnect();document.querySelectorAll('['+marker+']').forEach(el=>el.removeAttribute(marker));};
+      return ()=>{
+        observer.disconnect();
+        document.querySelectorAll('[data-eminence-effort]').forEach(el=>el.removeAttribute('data-eminence-effort'));
+        document.querySelectorAll('['+marker+']').forEach(el=>el.removeAttribute(marker));};
     });
     function Moon({size=24}){
       return h('svg',{className:'eminence-moon',width:size,height:size,viewBox:'0 0 32 32','aria-hidden':true,fill:'currentColor'},
