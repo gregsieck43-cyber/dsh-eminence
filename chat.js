@@ -24,6 +24,14 @@
     },[target,ctx]);
     return models;
   }
+  function sameThread(a,b){
+    // Imported and branched conversations have no session ID until the next send.
+    return a.sessionId===b.sessionId&&(!!a.sessionId||JSON.stringify(a.history)===JSON.stringify(b.history));
+  }
+  function syncedChat(p={},fresh){
+    return {...(sameThread(p,fresh)&&!p.unreadable?p:{}),...fresh,
+      text:p.text,draftThread:p.draftThread,loreWorkspace:p.loreWorkspace};
+  }
   function Chat({busyRef,state,commit,ctx,now,t,target,close}){
     const names=[...new Set([...data.names,...state.profiles.map(p=>p.name)])];
     const [people,setPeople]=useState(()=>readChats(names)),[route,pick]=useState('');
@@ -42,9 +50,7 @@
             const p=old[n],fresh=loaded[n];
             if(p?.pending||p?.moving||p?.unsaved)continue;
             if(p&&p.unreadable===fresh.unreadable&&storedChat(p)===storedChat(fresh))continue;
-            // Drafts and library selections are local to this window.
-            const sameThread=p?.sessionId&&p.sessionId===fresh.sessionId;
-            next[n]={...(sameThread?p:{}),...fresh,text:p?.text,loreWorkspace:p?.loreWorkspace};
+            next[n]=syncedChat(p,fresh);
           }
           return next;
         });
@@ -70,6 +76,8 @@
     return floating?content:target.createPortal(content,target.win.document.body);
   }
   zh.retrySave='重试保存';en.retrySave='Retry save';
+  zh.confirmDraft='这份草稿写于另一段对话。要发送到当前对话吗？取消后会保留草稿。';
+  en.confirmDraft='This draft was written in another chat. Send it to the current chat? Cancel to keep the draft.';
   zh.branched='其他窗口已更新对话，本次回复已单独存入旧对话。';
   en.branched='Another window updated the chat. This reply was saved separately in History.';
   zh.scope='全角色共用选模。换模型后，所选模型将收到该角色最近 12 轮对话。';en.scope='All characters use this model. It receives the selected character’s last 12 turns.';
@@ -95,16 +103,21 @@
       if(p.unsaved){update({error:t('unsaved')});return false;}
       if(chatIsCurrent(name,p))return true;
       const fresh=readChats([name])[name];
-      setPeople(old=>({...old,[name]:{...fresh,text:p.text,loreWorkspace:p.loreWorkspace,error:t('stale')}}));
+      setPeople(old=>({...old,[name]:{...syncedChat(old[name],fresh),error:t('stale')}}));
       return false;
+    }
+    function editText(e){
+      const text=e.target.value;
+      const draftThread=text?(p.draftThread||{sessionId:p.sessionId,history:p.history}):null;
+      update({text,draftThread});
     }
     async function saveReply(base,thread){
       try{
         const {next,conflict}=await commitChat(name,base,thread,true);
-        update({...next,text:'',unsaved:null,error:conflict?t('branched'):''});
+        update({...next,text:'',draftThread:null,unsaved:null,error:conflict?t('branched'):''});
       }catch{
         // Keep the reply visible and retryable without calling the model again.
-        update({...thread,text:'',unsaved:{base,thread}});
+        update({...thread,text:'',draftThread:null,unsaved:{base,thread}});
       }
     }
     async function send(e){
@@ -113,6 +126,9 @@
       if(invalid||!text||busy.current||p.pending||p.moving||draft!==null||!checkThread())return;
       const live=scene(data,name,{...p,dates});
       if(live.ask||live.key!==s.key){update({error:live.ask?t('wake'):t('change')});return;}
+      if(p.draftThread&&!sameThread(p.draftThread,p)){
+        if(!owner.confirm(t('confirmDraft'))||!checkThread())return;
+      }
       busy.current=true;update({pending:true,error:''});
       try{
         const payload={profile,dates,name,text,history:history.slice(-12),manual:p.manual,wake:p.wake,forceBirthday:p.forceBirthday,route:route?JSON.parse(route):null};
@@ -211,5 +227,5 @@
           ...libraries.map(w=>h('option',{key:w.workspaceId,value:w.workspaceId},w.path||w.title)))),
         p.loreWorkspace?h('small',null,t('loreHint')):!libraries.length&&h('small',null,t('noLibrary')),
         p.error&&h('small',{role:'alert'},p.error),
-        h('form',{className:'sr-row',onSubmit:send},h('input',{value:p.text||'',disabled:p.pending||p.moving||!!p.unsaved,maxLength:1500,placeholder:t('say'),'aria-label':t('say'),onChange:e=>update({text:e.target.value})}),h('button',{type:'submit',disabled:invalid||p.pending||p.moving||!!p.unsaved||!p.text?.trim()||draft!==null},t(p.pending?'wait':'send'))),h('small',null,t('notice'))));
+        h('form',{className:'sr-row',onSubmit:send},h('input',{value:p.text||'',disabled:p.pending||p.moving||!!p.unsaved,maxLength:1500,placeholder:t('say'),'aria-label':t('say'),onChange:editText}),h('button',{type:'submit',disabled:invalid||p.pending||p.moving||!!p.unsaved||!p.text?.trim()||draft!==null},t(p.pending?'wait':'send'))),h('small',null,t('notice'))));
   }

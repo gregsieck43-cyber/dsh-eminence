@@ -332,6 +332,101 @@ console.log('PASS: calendar, 192 slots, leap day, midnight, host tool, package')
   console.log('PASS: migration, optional chats, duplicate and invalid files, rollback, local conflicts');
 }
 
+// Render the bundled Chat and Roster with a fixed hook order and simulated browser events.
+function chatWindow(initial){
+  const name='测试角色',state={profiles:[{name,prompt:'测试',special:''}],rows:[]};
+  const hooks=[],listeners={},requests=[],prompts=[];
+  let index,controls,mount=true,api;
+  function useState(init){
+    const i=index++;
+    if(mount)hooks[i]=typeof init==='function'?init():init;
+    return [hooks[i],v=>{hooks[i]=typeof v==='function'?v(hooks[i]):v;}];
+  }
+  const react={useState,useRef:v=>useState({current:v})[0],useEffect:fn=>{if(mount)fn();},
+    createElement(type,props,...children){
+      if(typeof type==='function')return type(props);
+      controls.push({type,props,children});
+    }};
+  const win={__ModuleLoader__:{load({factory}){api=factory(()=>react);}},
+    addEventListener(type,fn){listeners[type]=fn;},
+    confirm(msg){prompts.push(msg);tab.onConfirm?.();return tab.accept;},
+    localStorage:{
+      getItem:k=>k===key&&tab.chat?JSON.stringify(tab.chat):null,
+      setItem(k,v){assert.equal(k,key);if(tab.full)throw Error('quota');tab.chat=JSON.parse(v);}
+    }};
+  new Function('window',read('client.js').replace('  return {inject:', '  return {Chat,chatKey,zh}; return {inject:'))(win);
+  const key=api.chatKey(name);
+  const remote={
+    models:{catalog:async()=>({ok:false})},
+    session:{create:async()=>({ok:true,value:{sessionId:'new'}})},
+    commands:{async execute(id,command){
+      requests.push({id,...JSON.parse(command.slice('/shadow-chat '.length))});
+      tab.onReply?.();
+      return {ok:true,value:{result:{kind:'success',text:'回复'}}};
+    }}
+  };
+  function render(){
+    index=0;controls=[];
+    api.Chat({busyRef:{},state,ctx:{get:()=>null,remote},now:Date.now(),t:k=>api.zh[k],target:{}});
+    mount=false;
+    return controls;
+  }
+  const tab={chat:initial,requests,prompts,
+    sync:()=>listeners.storage({key}),
+    focus:()=>listeners.focus(),
+    input:()=>render().find(c=>c.type==='input'&&c.props.maxLength===1500).props,
+    type:value=>tab.input().onChange({target:{value}}),
+    send:()=>render().find(c=>c.type==='form').props.onSubmit({preventDefault(){},stopPropagation(){}}),
+    button:label=>render().find(c=>c.type==='button'&&c.children[0]===label)?.props
+  };
+  render().find(c=>c.props?.key===name).props.onClick();
+  return tab;
+}
+{
+  const a={sessionId:'a',history:[['甲','一']],archives:[]};
+  const b={sessionId:'b',history:[['乙','二']],archives:[]};
+  for(const imported of [false,true]){
+    const tab=chatWindow(imported?{...a,sessionId:''}:a);
+    tab.type('给甲的草稿');
+    tab.chat=imported?{...b,sessionId:''}:b;
+    tab.sync();
+    await tab.send();
+    assert.equal(tab.requests.length,0);
+    assert.equal(tab.prompts.length,1);
+    assert.equal(tab.input().value,'给甲的草稿');
+    tab.accept=true;
+    await tab.send();
+    assert.equal(tab.requests.length,1);
+    assert.deepEqual(tab.requests[0].history,b.history);
+    assert.equal(tab.input().value,'');
+    assert(!('draftThread' in tab.chat));
+  }
+  const focused=chatWindow(a);
+  focused.type('草稿');
+  focused.chat=b;
+  focused.focus();
+  focused.accept=true;
+  focused.onConfirm=()=>{focused.chat=a;};
+  await focused.send();
+  assert.equal(focused.requests.length,0); // Chat changed during confirmation.
+  await focused.send();
+  assert.equal(focused.prompts.length,1); // Back in the original chat.
+  assert.equal(focused.requests[0].id,'a');
+  const tab=chatWindow(a);
+  tab.type('旧草稿');
+  tab.chat=b; // Storage event has not arrived yet.
+  await tab.send();
+  await tab.send();
+  assert.equal(tab.requests.length,0);
+  assert.equal(tab.prompts.length,1);
+  tab.type('');
+  tab.type('新草稿');
+  await tab.send();
+  assert.equal(tab.prompts.length,1);
+  assert.equal(tab.requests[0].text,'新草稿');
+  console.log('PASS: draft confirmation after cross-window switches and late storage events');
+}
+
 // Drive home navigation and preference changes without real timers or a browser.
 {
   let home=null,whale=false,callback,observer,click;
