@@ -1,6 +1,6 @@
 # 影实（《想要成为影之实力者》）主题插件
 
-**版本:** [0.0.6](VERSION) · [更新日志](CHANGELOG.md)
+**版本:** [0.0.7](VERSION) · [更新日志](CHANGELOG.md)
 
 <p align="center">
   <img src="icon.svg" alt="影实月签" width="64">
@@ -35,7 +35,7 @@ dsh plugin --profile desktop add github:minger-hsxz/dsh-eminence
 已经发布到 npm。刚发出去时，npm 搜索和部分插件目录可能还查不到，需要等一段时间。按包名直接安装不受影响：
 
 ```text
-dsh plugin --profile desktop add dsh-eminence@0.0.6
+dsh plugin --profile desktop add dsh-eminence@0.0.7
 ```
 
 仓库根目录已经带有构建好的 `client.js`，安装时不用再跑构建。
@@ -77,7 +77,7 @@ dsh plugin --profile desktop remove dsh-eminence
 ### 个人房间与生日表
 
 - **个人房间**：暗影和七影的 24 小时作息。伽马、伊普西龙原表没有日程，这一栏会空着。
-- **生日表**：内置 39 条影实生日；可在当前浏览器里另加角色，数据只存在本机。页面内按北京时间提醒，可提前一天。生日当天名单显示 🎂。
+- **生日表**：内置 39 条影实生日；可在当前浏览器里另加角色，数据只存在本机。页面内按北京时间提醒，可提前一天。生日当天名单显示 🎂。提醒旁可以点「我知道了」或「祝生日快乐」，确认后当天不再重复显示。过生日当天点「祝生日快乐」会播放一小段魔力回路动画；系统开了「减少动态效果」时不播放。
 - DSH 会话里也可以用工具 `shadow_room` 查询此刻作息或内置生日表。这个查询不包含你在浏览器里另加的角色。
 
 ### 找人聊天
