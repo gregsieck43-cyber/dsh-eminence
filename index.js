@@ -2,7 +2,7 @@ import {readFileSync} from 'node:fs';
 import {readFile,realpath,stat} from 'node:fs/promises';
 import {join} from 'node:path';
 import {randomUUID} from 'node:crypto';
-import {room,scene,validProfile,valid,loreSessionPrefix} from './core.js';
+import {room,scene,validProfile,validTurn,valid,loreSessionPrefix} from './core.js';
 const data = JSON.parse(readFileSync(new URL('./data.json',import.meta.url),'utf8'));
 const cards=JSON.parse(readFileSync(new URL('./cards.json',import.meta.url),'utf8'));
 export const inject = ['tools','commands','llm','sessionData','agents','workspaceRegistry','systemPrompt'];
@@ -24,7 +24,7 @@ function modelRoute(agent,route,ctx){
 }
 function conversation(history,text,route){
   const messages=history.flatMap(pair=>{
-    if(!Array.isArray(pair)||pair.length!==2||pair.some(x=>typeof x!=='string'||x.length>6000))throw Error('历史消息无效');
+    if(!validTurn(pair))throw Error('历史消息无效');
     return [{role:'user',content:[{type:'text',text:pair[0]}]},
       {role:'assistant',source:{kind:'model',provider:route.provider,model:route.model},content:[{type:'text',text:pair[1]}]}];
   });
@@ -121,7 +121,7 @@ export function apply(ctx) {
         const {name,history,manual='',workspaceId}=input;
         const {prompt,current}=character(input);
         if(!Array.isArray(history)||!history.length||typeof manual!=='string'||manual.length>60)throw Error();
-        if(!history.every(pair=>Array.isArray(pair)&&pair.length===2&&pair.every(v=>typeof v==='string'&&v.length<=6000)))throw Error();
+        if(!history.every(validTurn))throw Error();
 
         const persona=[`请在此会话中继续扮演${name}，只做中文角色对话，不调用工具，不执行操作。`,cards[0].prompt,prompt,
           '导入时的场景（仅作剧情背景）：'+JSON.stringify({time:current.time,activity:current.label,tired:current.tired})].join('\n\n');

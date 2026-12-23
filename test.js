@@ -225,6 +225,19 @@ console.log('PASS: calendar, 192 slots, leap day, midnight, host tool, package')
   session.prompt=async()=>({ok:false});
   await assert.rejects(searchLore(ctx,'library','问题'),/prompt/);
   assert.equal(calls.length,2);
+  // Leaving the panel during creation must not submit the stale question.
+  const early=new AbortController();
+  session.create=async ({sessionId})=>{early.abort();return {ok:true,value:{sessionId}};};
+  session.prompt=async()=>assert.fail('prompt after cancellation');
+  await assert.rejects(searchLore(ctx,'library','问题',null,early.signal),{name:'AbortError'});
+  // A prompt may finish after unmount even when the host ignores the signal.
+  const late=new AbortController();
+  session.create=async ({sessionId})=>({ok:true,value:{sessionId}});
+  session.prompt=async (_,signal)=>{
+    assert.equal(signal,late.signal);late.abort();return {ok:true,value:{accepted:true}};
+  };
+  workspace.openSession=()=>assert.fail('stale session navigation');
+  await assert.rejects(searchLore(ctx,'library','问题',null,late.signal),{name:'AbortError'});
   console.log('PASS: lore workspace, default and selected models, selection and prompt failures');
 }
 
@@ -242,12 +255,17 @@ console.log('PASS: calendar, 192 slots, leap day, midnight, host tool, package')
   };
   let api;
   const win={localStorage,__ModuleLoader__:{load({factory}){api=factory(()=>({}));}}};
-  const source=read('client.js').replace('  return {inject:', '  return {exportRoom,planRoom,applyRoom,load,chatKey,key,readChats,saveChats,switchChat}; return {inject:');
+  const source=read('client.js').replace('  return {inject:', '  return {exportRoom,planRoom,applyRoom,load,chatKey,key,readChats,saveChats,switchChat,commitChat,zh,en}; return {inject:');
   new Function('window','localStorage',source)(win,localStorage);
   const {key,chatKey,exportRoom,planRoom,applyRoom,load,readChats,switchChat,saveChats}=api;
+  for(const dict of [api.zh,api.en]){
+    assert.ok(dict.loreDownload&&dict.download);
+    assert.notEqual(dict.loreDownload,dict.download);
+  }
   const name='测试角色',history=[['你好','欢迎']],profile={name,prompt:'自定义',special:'生日'};
+  const atLimit=[['问'.repeat(6000),'答'.repeat(6000)]];
   store.set(key,JSON.stringify({rows:[{name,month:2,day:29,id:'old'}],profiles:[profile],lead:false}));
-  store.set(chatKey(name),JSON.stringify({sessionId:'old-device',history,archives:[{sessionId:'old-device-2',history:[['a','b']]}]}));
+  store.set(chatKey(name),JSON.stringify({sessionId:'old-device',history,archives:[{sessionId:'old-device-2',history:atLimit}]}));
   assert.deepEqual(exportRoom(false).chats,[]);
   const file=JSON.parse(JSON.stringify(exportRoom(true)));
   assert(!JSON.stringify(file).includes('old-device'));
@@ -258,6 +276,18 @@ console.log('PASS: calendar, 192 slots, leap day, midnight, host tool, package')
   failKey=undefined;
   for(const bad of [{format:'future'},{rows:[{name,month:2,day:30}]},{profiles:[{}]},{chats:[{name,threads:[{history:[1]}]}]}]){
     assert.throws(()=>planRoom({...file,...bad}));
+  }
+  assert.throws(()=>planRoom({...file,profiles:[{...profile,prompt:'  '}]}));
+  for(const [question,answer] of [['问'.repeat(6001),'答'],['问','答'.repeat(6001)]]){
+    const oversized={sessionId:'',history:[[question,answer]]};
+    assert.throws(()=>planRoom({...file,chats:[{name,threads:[oversized]}]}),/invalid backup/);
+    for(const chat of [{...oversized,archives:[]},{sessionId:'',history,archives:[oversized]}]){
+      store.set(chatKey(name),JSON.stringify(chat));
+      assert.throws(()=>exportRoom(true),/invalid backup/);
+      assert.deepEqual(exportRoom(false).chats,[]);
+      assert.deepEqual(JSON.parse(store.get(chatKey(name))),chat);
+      store.delete(chatKey(name));
+    }
   }
   assert.equal(store.size,0);
   const plan=planRoom(file);
@@ -270,6 +300,7 @@ console.log('PASS: calendar, 192 slots, leap day, midnight, host tool, package')
   const people=readChats([name]),current=people[name];
   assert.equal(current.sessionId,'');
   assert.deepEqual(current.history,history);
+  assert.deepEqual(current.archives[0].history,atLimit);
   assert.deepEqual(switchChat(current,0).archives[0].history,history);
   assert.equal(saveChats({[name]:{...current,sessionId:'new-device'}},{current:people}),'');
   const other={...file,profiles:[{...profile,prompt:'different'}],chats:[{name,threads:[{history:[['x','y']]}]}]};
@@ -277,5 +308,201 @@ console.log('PASS: calendar, 192 slots, leap day, midnight, host tool, package')
   assert.deepEqual(load().profiles,[profile]);
   assert.equal(readChats([name])[name].sessionId,'new-device');
   assert.equal(readChats([name])[name].archives.length,2);
+  const thread={...current,loreWorkspace:'library',forceBirthday:true,manual:'喝茶'};
+  const blank=switchChat(thread);
+  assert.equal(blank.loreWorkspace,'library');
+  assert.equal(switchChat(blank,0).loreWorkspace,'library');
+  assert(!blank.forceBirthday&&!blank.manual);
+  const base=readChats([name])[name];
+  const makeReply=q=>({...base,history:[...base.history,[q,'答']]});
+  const first=await api.commitChat(name,base,makeReply('甲'),true);
+  assert(!first.conflict);
+  await assert.rejects(api.commitChat(name,base,switchChat(base)),/stale/);
+  const second=await api.commitChat(name,base,makeReply('乙'),true);
+  assert(second.conflict);
+  const latest=readChats([name])[name];
+  assert.deepEqual(latest.history,makeReply('甲').history);
+  assert.deepEqual(latest.archives[0],{sessionId:'',history:makeReply('乙').history});
+  assert.deepEqual(latest.archives.slice(1),base.archives);
+  assert(!store.get(chatKey(name)).includes('loreWorkspace'));
+  store.delete(chatKey(name));
+  await assert.rejects(api.commitChat(name,base,makeReply('丙'),true),/stale/);
+  assert(!store.has(chatKey(name)));
+  console.log('PASS: parallel replies, stale writes, thread settings and locale keys');
   console.log('PASS: migration, optional chats, duplicate and invalid files, rollback, local conflicts');
+}
+
+// Render the bundled Chat and Roster with a fixed hook order and simulated browser events.
+function chatWindow(initial){
+  const name='测试角色',state={profiles:[{name,prompt:'测试',special:''}],rows:[]};
+  const hooks=[],listeners={},requests=[],prompts=[];
+  let index,controls,mount=true,api;
+  function useState(init){
+    const i=index++;
+    if(mount)hooks[i]=typeof init==='function'?init():init;
+    return [hooks[i],v=>{hooks[i]=typeof v==='function'?v(hooks[i]):v;}];
+  }
+  const react={useState,useRef:v=>useState({current:v})[0],useEffect:fn=>{if(mount)fn();},
+    createElement(type,props,...children){
+      if(typeof type==='function')return type(props);
+      controls.push({type,props,children});
+    }};
+  const win={__ModuleLoader__:{load({factory}){api=factory(()=>react);}},
+    addEventListener(type,fn){listeners[type]=fn;},
+    confirm(msg){prompts.push(msg);tab.onConfirm?.();return tab.accept;},
+    localStorage:{
+      getItem:k=>k===key&&tab.chat?JSON.stringify(tab.chat):null,
+      setItem(k,v){assert.equal(k,key);if(tab.full)throw Error('quota');tab.chat=JSON.parse(v);}
+    }};
+  new Function('window',read('client.js').replace('  return {inject:', '  return {Chat,chatKey,zh}; return {inject:'))(win);
+  const key=api.chatKey(name);
+  const remote={
+    models:{catalog:async()=>({ok:false})},
+    session:{create:async()=>({ok:true,value:{sessionId:'new'}})},
+    commands:{async execute(id,command){
+      requests.push({id,...JSON.parse(command.slice('/shadow-chat '.length))});
+      tab.onReply?.();
+      return {ok:true,value:{result:{kind:'success',text:'回复'}}};
+    }}
+  };
+  function render(){
+    index=0;controls=[];
+    api.Chat({busyRef:{},state,ctx:{get:()=>null,remote},now:Date.now(),t:k=>api.zh[k],target:{}});
+    mount=false;
+    return controls;
+  }
+  const tab={chat:initial,requests,prompts,
+    sync:()=>listeners.storage({key}),
+    focus:()=>listeners.focus(),
+    input:()=>render().find(c=>c.type==='input'&&c.props.maxLength===1500).props,
+    type:value=>tab.input().onChange({target:{value}}),
+    send:()=>render().find(c=>c.type==='form').props.onSubmit({preventDefault(){},stopPropagation(){}}),
+    button:label=>render().find(c=>c.type==='button'&&c.children[0]===label)?.props
+  };
+  render().find(c=>c.props?.key===name).props.onClick();
+  return tab;
+}
+{
+  const a={sessionId:'a',history:[['甲','一']],archives:[]};
+  const b={sessionId:'b',history:[['乙','二']],archives:[]};
+  for(const imported of [false,true]){
+    const tab=chatWindow(imported?{...a,sessionId:''}:a);
+    tab.type('给甲的草稿');
+    tab.chat=imported?{...b,sessionId:''}:b;
+    tab.sync();
+    await tab.send();
+    assert.equal(tab.requests.length,0);
+    assert.equal(tab.prompts.length,1);
+    assert.equal(tab.input().value,'给甲的草稿');
+    tab.accept=true;
+    await tab.send();
+    assert.equal(tab.requests.length,1);
+    assert.deepEqual(tab.requests[0].history,b.history);
+    assert.equal(tab.input().value,'');
+    assert(!('draftThread' in tab.chat));
+  }
+  const focused=chatWindow(a);
+  focused.type('草稿');
+  focused.chat=b;
+  focused.focus();
+  focused.accept=true;
+  focused.onConfirm=()=>{focused.chat=a;};
+  await focused.send();
+  assert.equal(focused.requests.length,0); // Chat changed during confirmation.
+  await focused.send();
+  assert.equal(focused.prompts.length,1); // Back in the original chat.
+  assert.equal(focused.requests[0].id,'a');
+  const tab=chatWindow(a);
+  tab.type('旧草稿');
+  tab.chat=b; // Storage event has not arrived yet.
+  await tab.send();
+  await tab.send();
+  assert.equal(tab.requests.length,0);
+  assert.equal(tab.prompts.length,1);
+  tab.type('');
+  tab.type('新草稿');
+  await tab.send();
+  assert.equal(tab.prompts.length,1);
+  assert.equal(tab.requests[0].text,'新草稿');
+  console.log('PASS: draft confirmation after cross-window switches and late storage events');
+}
+{
+  const original={sessionId:'old',history:[['原问题','原回复']],archives:[{sessionId:'other',history:[['无关','存档']]}]};
+  const recovered={sessionId:'',history:[...original.history,['新问题','回复']],archives:[]};
+  const tab=chatWindow(original);
+  tab.type('新问题');
+  tab.onReply=()=>{tab.chat=null;};
+  await tab.send();
+  assert.equal(tab.chat,null); // Do not undo a deletion without explicit action.
+  assert(tab.input().disabled);
+  assert(tab.button('另存为新对话'));
+  tab.full=true;
+  await tab.button('另存为新对话').onClick();
+  assert.equal(tab.chat,null);
+  tab.full=false;
+  await tab.button('另存为新对话').onClick();
+  assert.deepEqual(tab.chat,recovered);
+  assert.equal(tab.requests.length,1);
+  assert(!tab.input().disabled);
+  assert(!tab.button('另存为新对话'));
+  tab.onReply=null;
+  tab.type('继续');
+  await tab.send();
+  assert.equal(tab.requests[1].id,'new');
+  assert.deepEqual(tab.requests[1].history,recovered.history);
+
+  const retry=chatWindow(original);
+  retry.full=true;
+  retry.type('新问题');
+  await retry.send();
+  retry.full=false;
+  retry.chat=null; // Cleared after the first failed save.
+  await retry.button('重试保存').onClick();
+  assert.equal(retry.chat,null);
+  const latest={sessionId:'latest',history:[['另一个窗口','新对话']],archives:[]};
+  retry.chat=latest;
+  await retry.button('另存为新对话').onClick();
+  assert.deepEqual(retry.chat,{...latest,archives:[{sessionId:'',history:recovered.history}]});
+  assert.equal(retry.requests.length,1);
+
+  const quota=chatWindow(original);
+  quota.full=true;
+  quota.type('新问题');
+  await quota.send();
+  quota.full=false;
+  await quota.button('重试保存').onClick();
+  assert.deepEqual(quota.chat,{...original,history:recovered.history});
+  assert.equal(quota.requests.length,1);
+  console.log('PASS: explicit recovery after deletion, concurrent recreation and quota retries');
+}
+
+// Drive home navigation and preference changes without real timers or a browser.
+{
+  let home=null,whale=false,callback,observer,click;
+  const moon={style:{},getContext:()=>({clearRect(){},fillRect(){}}),setAttribute(){},remove(){}};
+  const body={append(){},hasAttribute:k=>k==='data-ds-dark-theme'||whale};
+  const document={body,createElement:()=>moon,querySelector:()=>home&&{parentElement:home},
+    addEventListener(type,fn){if(type==='click')click=fn;},removeEventListener(){}};
+  const reduced={matches:false,addEventListener(){},removeEventListener(){}};
+  class Observer{constructor(fn){observer=fn;}observe(){}disconnect(){}}
+  const install=new Function('document','window','matchMedia','MutationObserver','setTimeout','clearTimeout',
+    read('blood-moon.js')+'\nreturn installBloodMoon;')(
+      document,{getSelection:()=>null},()=>reduced,Observer,fn=>{callback=fn;},()=>{callback=null;});
+  const dispose=install();
+  assert(moon.hidden&&!callback);
+  const navigate=()=>observer([{type:'childList',addedNodes:[{nodeType:1,matches:()=>true}],removedNodes:[]}]);
+  home={isConnected:true,contains:()=>true};navigate();
+  callback();
+  assert(!moon.hidden);
+  whale=true;observer([{type:'attributes'}]);
+  assert(moon.hidden&&!callback);
+  whale=false;observer([{type:'attributes'}]);
+  click({button:0,target:{closest:()=>null}});
+  assert(!moon.hidden);
+  home=null;navigate();
+  assert(moon.hidden&&!callback);
+  reduced.matches=true;home={isConnected:true};navigate();
+  assert(moon.hidden&&!callback);
+  dispose();
+  console.log('PASS: automatic and manual moon, navigation, whale and reduced motion');
 }
