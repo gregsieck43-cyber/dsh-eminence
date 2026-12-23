@@ -1,8 +1,7 @@
   const backupFormat='dsh-eminence/1';
   function checkBackup(ok){if(!ok)throw Error('invalid backup');}
   function portableThread(c){
-    checkBackup(Array.isArray(c?.history)&&c.history.every(pair=>
-      Array.isArray(pair)&&pair.length===2&&pair.every(v=>typeof v==='string')));
+    checkBackup(Array.isArray(c?.history)&&c.history.every(validTurn));
     return {history:c.history};
   }
   function exportRoom(includeChats){
@@ -42,7 +41,7 @@
       rows.push({name:r.name,month:r.month,day:r.day,id:crypto.getRandomValues(new Uint32Array(4)).join('-')});
     }
     for(const p of file.profiles){
-      checkBackup(validProfile(p));
+      checkBackup(validProfile(p)&&(data.names.includes(p.name)||p.prompt.trim()));
       if(names.has(p.name)){skipped++;continue;}
       names.add(p.name);
       profiles.push({name:p.name,prompt:p.prompt,special:p.special});

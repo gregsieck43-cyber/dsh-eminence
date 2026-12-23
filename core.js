@@ -13,6 +13,33 @@ export function readChats(names){
     }catch{return [n,{unreadable:true}];}
   }));
 }
+// Missing storage and an explicitly empty current thread are distinct.
+function storedChat(p){return p.history===undefined?null:snapshot(p);}
+function writeChat(name,base,next){
+  if(!chatIsCurrent(name,base))throw Error('stale');
+  window.localStorage.setItem(chatKey(name),snapshot(next));
+}
+function chatIsCurrent(name,p){
+  try{return window.localStorage.getItem(chatKey(name))===storedChat(p);}
+  catch{return false;}
+}
+export async function commitChat(name,base,next,reply=false){
+  function write(){
+    const current=readChats([name])[name];
+    if(current.unreadable)throw Error('storage');
+    const conflict=storedChat(current)!==storedChat(base);
+    if(conflict){
+      if(!reply||!current.history)throw Error('stale');
+      // Never append a reply to a different context. Keep it as a separate thread.
+      const branch={sessionId:'',history:next.history};
+      next={...current,archives:[branch,...current.archives]};
+    }
+    writeChat(name,current,next);
+    return {next,conflict};
+  }
+  // Lock only the read/modify/write, never a network request.
+  return window.navigator?.locks?window.navigator.locks.request(chatKey(name),write):write();
+}
 export function saveChats(people,saved){
   const errors=[];
   for(const [n,p] of Object.entries(people)){
@@ -20,9 +47,7 @@ export function saveChats(people,saved){
     if(p.unreadable){errors.push(n);continue;}
     if(old.sessionId===p.sessionId&&old.history===p.history&&old.archives===p.archives)continue;
     try{
-      const raw=window.localStorage.getItem(chatKey(n));
-      if(raw!==null&&raw!==snapshot(old))throw Error();
-      window.localStorage.setItem(chatKey(n),snapshot(p));
+      writeChat(n,old,p);
       saved.current={...saved.current,[n]:p};
     }catch{errors.push(n);}
   }
@@ -32,7 +57,7 @@ export function switchChat(p,index=-1){
   const archives=[...(p.archives||[])];
   const next=index<0?{}:archives.splice(index,1)[0];
   if(p.sessionId||p.history?.length)archives.unshift({sessionId:p.sessionId,history:p.history||[]});
-  return {sessionId:next.sessionId,history:next.history||[],archives};
+  return {sessionId:next.sessionId,history:next.history||[],archives,loreWorkspace:p.loreWorkspace};
 }
 export async function continueInDSH(ctx,input){
   const ui=ctx.get('uiWorkspace');
@@ -62,6 +87,9 @@ export async function sendIsolated(remote,sessionId,payload,remember){
   return remote.commands.execute(sessionId,'/shadow-chat '+JSON.stringify(payload),[]);
 }
 
+export function validTurn(pair){
+  return Array.isArray(pair)&&pair.length===2&&pair.every(v=>typeof v==='string'&&v.length<=6000);
+}
 export function validProfile(p){
   return !!p&&typeof p.name==='string'&&!!p.name&&p.name===p.name.trim()&&p.name.length<=64&&
     !/[\x00-\x1f]/.test(p.name)&&!(p.name in Object.prototype)&&
@@ -109,14 +137,16 @@ export function valid(r) {
     r.day>=1 && r.day<=new Date(Date.UTC(2000,r.month,0)).getUTCDate();
 }
 export const loreSessionPrefix='session-shadow-lore-';
-export async function searchLore(ctx,workspaceId,question,route=null){
+export async function searchLore(ctx,workspaceId,question,route=null,signal=new AbortController().signal){
   const ui=ctx.get('uiWorkspace');
   const query=question.trim();
   if(!query||!workspaceId||!ui?.workspaces?.list.getSnapshot().items.some(w=>w.workspaceId===workspaceId))
     throw Error('invalid');
+  signal.throwIfAborted();
   const requestedId=loreSessionPrefix+crypto.randomUUID();
   const created=await ctx.remote.session.create({workspaceId,sessionId:requestedId});
   const sessionId=created.ok&&created.value?.sessionId;
+  signal.throwIfAborted();
   if(sessionId!==requestedId)throw Error('create');
   if(route){
     const [provider,model]=route;
@@ -125,11 +155,14 @@ export async function searchLore(ctx,workspaceId,question,route=null){
       if(!selected.ok)throw Error();
     }catch{throw Error('loreModelError');}
   }
+  signal.throwIfAborted();
   const result=await ctx.remote.session.prompt({
     sessionId,requestId:crypto.randomUUID(),mode:'queue',content:[{type:'text',text:query}]
-  },new AbortController().signal);
+  },signal);
+  signal.throwIfAborted();
   if(!result.ok||result.value?.accepted===false)throw Error('prompt');
   await ui.sessions.refresh().catch(()=>{});
+  signal.throwIfAborted();
   ui.openSession(sessionId);
   return sessionId;
 }

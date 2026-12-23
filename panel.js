@@ -130,24 +130,44 @@ window.__ModuleLoader__.load({id:'dsh-eminence',factory(require){
     h('path',{d:'M21 2.8A14 14 0 1 0 29.5 21A12 12 0 0 1 21 2.8Z'}),
     h('path',{d:'M23 5L24.6 11.4 29 13 24.6 14.6 23 21 21.4 14.6 17 13 21.4 11.4Z'}));
   /* CHAT */
-  Object.assign(zh,{lore:'资料检索',library:'选择资料工作区',guide:'首次使用请下载并解压资料库，在 DSH 中将含有「时间线」的根目录打开为工作区。',download:'影实资料库 ↗',askLore:'输入影实相关问题',findLore:'新建会话检索',finding:'正在提交…',loreNotice:'仅提交本次问题。DSH 会在所选工作区检索，相关片段可能发送给当前模型。',failedLore:'无法发起检索，请检查工作区和 DSH 会话状态。'});
-  Object.assign(en,{lore:'Search lore',library:'Choose library workspace',guide:'Download and extract the repository, then open the folder containing 时间线 as a DSH workspace.',download:'Lore repository ↗',askLore:'Ask a lore question',findLore:'Search in new session',finding:'Submitting…',loreNotice:'This question only. DSH may send excerpts from the selected workspace to your model.',failedLore:'Search failed. Check the workspace and DSH session.'});
+  Object.assign(zh,{lore:'资料检索',library:'选择资料工作区',guide:'首次使用请下载并解压资料库，在 DSH 中将含有「时间线」的根目录打开为工作区。',loreDownload:'影实资料库 ↗',askLore:'输入影实相关问题',findLore:'新建会话检索',finding:'正在提交…',loreNotice:'仅提交本次问题。DSH 会在所选工作区检索，相关片段可能发送给当前模型。',failedLore:'无法发起检索，请检查工作区和 DSH 会话状态。'});
+  Object.assign(en,{lore:'Search lore',library:'Choose library workspace',guide:'Download and extract the repository, then open the folder containing 时间线 as a DSH workspace.',loreDownload:'Lore repository ↗',askLore:'Ask a lore question',findLore:'Search in new session',finding:'Submitting…',loreNotice:'This question only. DSH may send excerpts from the selected workspace to your model.',failedLore:'Search failed. Check the workspace and DSH session.'});
   zh.loreModelError='模型切换失败，问题未发送。请重新选择模型。';
   en.loreModelError='Model selection failed. Nothing was sent. Choose another model.';
-  function Lore({ctx,t,done,route,pick}){
+  function Lore({ctx,t,done,route,pick,dialog}){
     const models=useModelCatalog(ctx,true);
+    const request=useRef(null);
     const invalid=!!route&&!models?.some(r=>JSON.stringify(r)===route);
     const [id,select]=useState(''),[query,type]=useState(''),[busy,setBusy]=useState(false),[failed,fail]=useState(false);
+    useEffect(()=>{
+      const el=dialog.current;
+      function cancel(){
+        request.current?.abort();
+        setBusy(false);
+      }
+      el.addEventListener('close',cancel);
+      return ()=>{
+        el.removeEventListener('close',cancel);
+        request.current?.abort();
+      };
+    },[dialog]);
     const items=ctx.get('uiWorkspace')?.workspaces?.list.getSnapshot().items||[];
     async function submit(e){
       e.preventDefault();
       if(busy||invalid||!id||!query.trim())return;
+      const controller=new AbortController();
+      request.current=controller;
       setBusy(true);fail(false);
-      try{await searchLore(ctx,id,query,route?JSON.parse(route):null);done();}
-      catch(err){fail(err?.message==='loreModelError'?'loreModelError':'failedLore');setBusy(false);}
+      try{
+        await searchLore(ctx,id,query,route?JSON.parse(route):null,controller.signal);
+        if(!controller.signal.aborted)done();
+      }catch(err){
+        if(controller.signal.aborted)return;
+        fail(err?.message==='loreModelError'?'loreModelError':'failedLore');setBusy(false);
+      }
     }
     return h('section',null,
-      h('small',null,t('guide'),' ',h('a',{href:'https://github.com/minger-hsxz/shadow-garden-pages',target:'_blank',rel:'noopener noreferrer',style:{color:'var(--gold)'}},t('download'))),
+      h('small',null,t('guide'),' ',h('a',{href:'https://github.com/minger-hsxz/shadow-garden-pages',target:'_blank',rel:'noopener noreferrer',style:{color:'var(--gold)'}},t('loreDownload'))),
       h('form',{onSubmit:submit,style:{display:'grid',gap:12,marginTop:16,gridTemplateColumns:'minmax(0,1fr)'}},
         h('select',{required:true,disabled:busy,value:id,onChange:e=>select(e.target.value),'aria-label':t('library'),style:{width:'100%',padding:8,colorScheme:'dark'}},
           h('option',{value:''},t('library')),...items.map(w=>h('option',{key:w.workspaceId,value:w.workspaceId},w.path||w.title))),
@@ -194,9 +214,11 @@ window.__ModuleLoader__.load({id:'dsh-eminence',factory(require){
     const [whale,setWhale]=useState(()=>document.body.hasAttribute('data-eminence-whale'));
     function toggleWhale(e){
       const enabled=e.target.checked;
-      document.body.toggleAttribute('data-eminence-whale',enabled);
-      setWhale(enabled);
-      try{localStorage.setItem(whaleKey,enabled?'on':'off');}catch{warn('error');}
+      try{
+        localStorage.setItem(whaleKey,enabled?'on':'off');
+        document.body.toggleAttribute('data-eminence-whale',enabled);
+        setWhale(enabled);
+      }catch{warn('error');}
     }
     const [intro,setIntro]=useState(introEnabled);
     const [loreRoute,pickLore]=useState('');
@@ -225,7 +247,14 @@ window.__ModuleLoader__.load({id:'dsh-eminence',factory(require){
     const [editing,edit]=useState(null),[error,warn]=useState('');
     useEffect(()=>{
       const refresh=()=>tick(Date.now());
-      function sync(e){if(!e.key||e.key===seenKey)mark(readSeen());if(!e.key||e.key===key){set(load());edit(null);form.current?.reset();refresh();}}
+      function sync(e){
+        if(!e.key||e.key===seenKey)mark(readSeen());
+        if(!e.key||e.key===key){set(load());edit(null);form.current?.reset();refresh();}
+        if(!e.key||e.key===introKey)setIntro(introEnabled());
+        if(!e.key||e.key===whaleKey){
+          restoreWhale();setWhale(document.body.hasAttribute('data-eminence-whale'));
+        }
+      }
       const timer=setInterval(refresh,15000);
       window.addEventListener('storage',sync);window.addEventListener('focus',refresh);
       return ()=>{clearInterval(timer);window.removeEventListener('storage',sync);window.removeEventListener('focus',refresh);};
@@ -289,7 +318,7 @@ window.__ModuleLoader__.load({id:'dsh-eminence',factory(require){
           h('strong',{role:'status'},'🎂 '+label(g)),
           btn(t(g.days?'ack':'wish'),()=>dismiss(g),{style:{background:'linear-gradient(115deg,#293e83,#61369c)',borderColor:'#9984ed',color:'#fff'}}))):
           tab==='calendar'&&next&&next.days>(state.lead?1:0)&&h('p',null,t('next')+' · '+next.name+'　'+next.days+t('days'))),
-        tab==='lore'&&h(Lore,{ctx,t,route:loreRoute,pick:pickLore,done:()=>{show('calendar');dialog.current?.close();}}),
+        tab==='lore'&&h(Lore,{ctx,t,dialog,route:loreRoute,pick:pickLore,done:()=>{show('calendar');dialog.current?.close();}}),
         tab==='now'&&h('section',null,...s.activities.map(r=>h('article',{key:r.name},row(r.name,h('strong',null,r.name),h('em',null,r.label),h('small',null,r.range)),
           h('div',{className:'sr-track',title:t('track')},...data.timeline.grid[r.name].map((v,i)=>h('i',{key:i,title:i+':00 '+v,style:{background:color(v)}})),h('b',{style:{left:pos+'%'}})))),h('small',null,t('track')+' · 00:00 — 24:00')),
         h('section',{hidden:tab!=='calendar'},h('details',null,h('summary',null,editing?t('edit'):t('manage')),h('small',null,t('local')),
