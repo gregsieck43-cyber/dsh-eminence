@@ -242,8 +242,32 @@ console.log('PASS: calendar, 192 slots, leap day, midnight, host tool, package')
   };
   let api;
   const win={localStorage,__ModuleLoader__:{load({factory}){api=factory(()=>({}));}}};
-  const source=read('client.js').replace('  return {inject:', '  return {exportRoom,planRoom,applyRoom,load,chatKey,key,readChats,saveChats,switchChat}; return {inject:');
+  const source=read('client.js').replace('  return {inject:', '  return {pendingBirthdays,readSeen,seenKey,exportRoom,planRoom,applyRoom,load,chatKey,key,readChats,saveChats,switchChat}; return {inject:');
   new Function('window','localStorage',source)(win,localStorage);
+  {
+    const {pendingBirthdays,readSeen,seenKey}=api;
+    const today={time:'2026-12-31 23:59',birthdays:[{name:'A',days:0},{name:'B',days:1}]};
+    const groups=lead=>pendingBirthdays(today,lead,readSeen());
+    assert.deepEqual(groups(false).map(g=>g.names),[['A']]);
+    const [a,b]=groups(true);
+    const panel=read('panel.js');
+    const handler=panel.slice(panel.indexOf('    function dismiss(group)'),panel.indexOf('    const btn=',panel.indexOf('    function dismiss(group)')));
+    let seen=readSeen(),bursts=0;
+    const click=group=>new Function('s','seen','readSeen','mark','localStorage','seenKey','dialog','birthdayBurst',
+      handler+';return dismiss;')(today,seen,readSeen,value=>{seen=value;},localStorage,seenKey,{current:{}},()=>bursts++)(group);
+    click(b);
+    assert.equal(bursts,0);
+    assert.deepEqual(groups(true),[a]);
+    click(a);
+    assert.equal(bursts,1);
+    assert.deepEqual(seen,readSeen());
+    assert.deepEqual(groups(true),[]);
+    today.birthdays.push({name:'C',days:0},{name:'D',days:0});
+    assert.deepEqual(groups(true).map(g=>g.names),[['C','D']]);
+    const tomorrow={time:'2027-01-01 00:00',birthdays:[{name:'B',days:0}]};
+    assert.deepEqual(pendingBirthdays(tomorrow,true,readSeen())[0].names,['B']);
+    localStorage.removeItem(seenKey);
+  }
   const {key,chatKey,exportRoom,planRoom,applyRoom,load,readChats,switchChat,saveChats}=api;
   const name='测试角色',history=[['你好','欢迎']],profile={name,prompt:'自定义',special:'生日'};
   store.set(key,JSON.stringify({rows:[{name,month:2,day:29,id:'old'}],profiles:[profile],lead:false}));

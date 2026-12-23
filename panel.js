@@ -2,6 +2,93 @@ window.__ModuleLoader__.load({id:'dsh-eminence',factory(require){
   const {createElement:h,useState,useEffect,useRef}=require('react');
   /* INTRO */
   const key='shadow-room.personal.v1';
+  const seenKey='shadow-room.birthday-seen.v1';
+  function readSeen(){
+    try{
+      const value=JSON.parse(localStorage.getItem(seenKey));
+      if(Array.isArray(value?.ids))return value;
+    }catch{}
+    return {ids:[]};
+  }
+  function pendingBirthdays(s,lead,seen){
+    const hidden=new Set(seen.day===s.time.slice(0,10)?seen.ids:[]);
+    return (lead?[0,1]:[0]).map(days=>{
+      const names=[],ids=[];
+      for(const r of s.birthdays){
+        if(r.days!==days)continue;
+        const id=days+'|'+r.name;
+        if(!hidden.has(id)){names.push(r.name);ids.push(id);}
+      }
+      return {days,names,ids};
+    }).filter(g=>g.ids.length);
+  }
+
+  function birthdayBurst(dialog){
+    if(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)return;
+    const canvas=document.createElement('canvas');
+    const ctx=canvas.getContext('2d');
+    if(!ctx)return;
+    canvas.width=canvas.height=900;
+    canvas.setAttribute('aria-hidden','true');
+    canvas.style.cssText='position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:100%;height:auto;pointer-events:none;z-index:20';
+    dialog.append(canvas);
+    ctx.translate(450,450);
+    ctx.globalCompositeOperation='lighter';
+    const tau=2*Math.PI,start=performance.now();
+    const sparks=Array.from({length:112},(_,i)=>({
+      angle:i*tau/112,speed:130+Math.random()*220,delay:Math.random()*.19,
+      color:['#56adff','#9062ff','#c288ff','#82efff'][i%4]
+    }));
+    function frame(now){
+      const t=(now-start)/1000;
+      if(!dialog.open||t>=2.2){canvas.remove();return;}
+      ctx.clearRect(-450,-450,900,900);
+      const charge=1-Math.pow(1-Math.min(1,t/.55),3);
+      ctx.save();
+      ctx.scale(charge,charge);
+      ctx.globalAlpha=Math.max(0,1-Math.max(0,t-.85)/.8);
+      ctx.shadowBlur=14;
+      for(const dir of [1,-1]){
+        ctx.save();
+        ctx.rotate(dir*t*.48);
+        ctx.strokeStyle=ctx.shadowColor=dir===1?'#638aff':'#ac61ff';
+        ctx.lineWidth=3;
+        const r=dir===1?223:155;
+        for(const radius of [r,r+10]){
+          ctx.beginPath();ctx.arc(0,0,radius,0,tau);ctx.stroke();
+        }
+        for(let i=0;i<24;i++){
+          ctx.rotate(tau/24);
+          ctx.beginPath();
+          ctx.moveTo(r,0);ctx.lineTo(r-18,0);ctx.lineTo(r-33,15);
+          ctx.lineTo(r-44,15);ctx.stroke();
+          ctx.beginPath();ctx.arc(r-49,15,5,0,tau);ctx.stroke();
+          if(i%3===0){
+            ctx.beginPath();ctx.moveTo(r,0);ctx.lineTo(r+21,-8);
+            ctx.lineTo(r+46,0);ctx.lineTo(r+21,8);ctx.closePath();ctx.stroke();
+          }
+        }
+        ctx.restore();
+      }
+      ctx.restore();
+      ctx.lineCap='round';
+      for(const spark of sparks){
+        const u=(t-.36-spark.delay)/1.65;
+        if(u<0||u>=1)continue;
+        ctx.globalAlpha=(1-u)**1.5;
+        ctx.strokeStyle=spark.color;
+        ctx.lineWidth=4*(1-u)+1;
+        ctx.beginPath();
+        for(const v of [Math.max(0,u-.055),u]){
+          const d=spark.speed*(1-(1-v)**3);
+          ctx.lineTo(d*Math.cos(spark.angle),d*Math.sin(spark.angle)+94*v*v);
+        }
+        ctx.stroke();
+      }
+      requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+  }
   const zh={title:'影实',calendar:'生日表',now:'看看影实角色在干什么',today:'今天生日',soon:'明天生日',days:'天后',empty:'暂无记录',close:'关闭',add:'添加',edit:'编辑',remove:'删除',cancel:'取消',save:'保存',name:'角色名',date:'月-日',clock:'北京时间',local:'仅保存在此浏览器 · 日期如 01-10',lead:'提前一天提醒',invalid:'请检查角色名和日期（MM-DD）',duplicate:'已有同名同日的角色',error:'无法读取或保存本地数据，未覆盖原记录',confirm:'确认删除？',stale:'记录已变更，请重新编辑'};
   const en={title:'Shadow',calendar:'Birthdays',now:'Current activities',today:'Birthday today',soon:'Birthday tomorrow',days:' days away',empty:'No record',close:'Close',add:'Add',edit:'Edit',remove:'Remove',cancel:'Cancel',save:'Save',name:'Character',date:'MM-DD',clock:'Beijing time',local:'This browser only · use MM-DD',lead:'Also remind one day early',invalid:'Check name and date (MM-DD)',duplicate:'Already on the calendar',error:'Browser storage unavailable or invalid. Nothing overwritten.',confirm:'Remove?',stale:'Data changed. Edit again.'};
   const date=r=>[r.month,r.day].map(v=>String(v).padStart(2,'0')).join('-');
@@ -14,8 +101,8 @@ window.__ModuleLoader__.load({id:'dsh-eminence',factory(require){
     } catch {}
     return {rows:[],profiles:[],lead:true,failed:true};
   }
-  Object.assign(zh,{now:'个人房间',next:'下一个生日',track:'全天作息 · 北京时间',todayShort:'今天',manage:'添加角色',hint:'查看此刻活动与生日表'});
-  Object.assign(en,{now:'Personal room',next:'Next birthday',track:'Daily schedule · Beijing time',todayShort:'Today',manage:'Add character',hint:'See activities and birthdays'});
+  Object.assign(zh,{ack:'我知道了',wish:'祝生日快乐',now:'个人房间',next:'下一个生日',track:'全天作息 · 北京时间',todayShort:'今天',manage:'添加角色',hint:'查看此刻活动与生日表'});
+  Object.assign(en,{ack:'Got it',wish:'Happy birthday!',now:'Personal room',next:'Next birthday',track:'Daily schedule · Beijing time',todayShort:'Today',manage:'Add character',hint:'See activities and birthdays'});
   const css=`
   .shadow-toggle-v1,.shadow-room-v1{--gold:#e5cb96;--lilac:#bda7f7;--line:#363143;--muted:#bdb4d0;--well:#15141e;--panel:#1b1925;pointer-events:auto;color-scheme:dark;font:14px/1.55 'Noto Sans SC','Microsoft YaHei',sans-serif;color:#f5f0ff;box-sizing:border-box}
   .shadow-toggle-v1{position:fixed;z-index:950;right:0;top:43%;transform:translateY(-50%);display:grid;justify-items:center;gap:6px;padding:12px 6px;width:35px;border:1px solid #897056;border-right:0;border-radius:15px 0 0 15px;background:linear-gradient(130deg,#38294d,#171421 80%);box-shadow:-3px 4px 15px #110a233d;cursor:pointer;color:var(--gold);transition:width .18s}
@@ -138,7 +225,7 @@ window.__ModuleLoader__.load({id:'dsh-eminence',factory(require){
     const [editing,edit]=useState(null),[error,warn]=useState('');
     useEffect(()=>{
       const refresh=()=>tick(Date.now());
-      function sync(e){if(!e.key||e.key===key){set(load());edit(null);form.current?.reset();refresh();}}
+      function sync(e){if(!e.key||e.key===seenKey)mark(readSeen());if(!e.key||e.key===key){set(load());edit(null);form.current?.reset();refresh();}}
       const timer=setInterval(refresh,15000);
       window.addEventListener('storage',sync);window.addEventListener('focus',refresh);
       return ()=>{clearInterval(timer);window.removeEventListener('storage',sync);window.removeEventListener('focus',refresh);};
@@ -162,11 +249,21 @@ window.__ModuleLoader__.load({id:'dsh-eminence',factory(require){
       commit(editing?state.rows.map(r=>r.id===editing?row:r):[...state.rows,row]);
     }
     const s=room(data,now,state.rows);
-    const count=s.birthdays.filter(r=>r.days<=(state.lead?1:0)).length;
-    const reminder=[0,...(state.lead?[1]:[])].map(n=>{
-      const names=s.birthdays.filter(r=>r.days===n).map(r=>r.name);
-      return names.length?t(n?'soon':'today')+' · '+names.join('、'):'';
-    }).filter(Boolean).join(' / ');
+    const [seen,mark]=useState(readSeen);
+    const groups=pendingBirthdays(s,state.lead,seen);
+    const count=groups.reduce((sum,g)=>sum+g.names.length,0);
+    const label=g=>t(g.days?'soon':'today')+' · '+g.names.join('、');
+    const reminder=groups.map(label).join(' / ');
+    function dismiss(group){
+      const day=s.time.slice(0,10);
+      const saved=readSeen();
+      const ids=new Set([seen,saved].flatMap(v=>v.day===day?v.ids:[]));
+      group.ids.forEach(id=>ids.add(id));
+      const value={day,ids:[...ids]};
+      mark(value);
+      try{localStorage.setItem(seenKey,JSON.stringify(value));}catch{ /* Keep in memory. */ }
+      if(!group.days)birthdayBurst(dialog.current);
+    }
     const btn=(text,onClick,props={})=>h('button',{type:'button',onClick,...props},text);
     const row=(key,...children)=>h('div',{key,className:'sr-row'},...children);
     const pos=((now+28800000)%86400000)/864000;
@@ -188,7 +285,10 @@ window.__ModuleLoader__.load({id:'dsh-eminence',factory(require){
           }}),t('intro')),
           h('label',null,h('input',{type:'checkbox',checked:whale,onChange:toggleWhale}),t('homeWhale')),
           h('small',{style:{display:'block'}},t('moonHint'))),
-        reminder?h('p',{role:'status'},'🎂 '+reminder):tab==='calendar'&&next&&h('p',null,t('next')+' · '+next.name+'　'+next.days+t('days'))),
+        reminder?groups.map(g=>row('birthday'+g.days,
+          h('strong',{role:'status'},'🎂 '+label(g)),
+          btn(t(g.days?'ack':'wish'),()=>dismiss(g),{style:{background:'linear-gradient(115deg,#293e83,#61369c)',borderColor:'#9984ed',color:'#fff'}}))):
+          tab==='calendar'&&next&&next.days>(state.lead?1:0)&&h('p',null,t('next')+' · '+next.name+'　'+next.days+t('days'))),
         tab==='lore'&&h(Lore,{ctx,t,route:loreRoute,pick:pickLore,done:()=>{show('calendar');dialog.current?.close();}}),
         tab==='now'&&h('section',null,...s.activities.map(r=>h('article',{key:r.name},row(r.name,h('strong',null,r.name),h('em',null,r.label),h('small',null,r.range)),
           h('div',{className:'sr-track',title:t('track')},...data.timeline.grid[r.name].map((v,i)=>h('i',{key:i,title:i+':00 '+v,style:{background:color(v)}})),h('b',{style:{left:pos+'%'}})))),h('small',null,t('track')+' · 00:00 — 24:00')),
