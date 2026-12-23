@@ -225,6 +225,19 @@ console.log('PASS: calendar, 192 slots, leap day, midnight, host tool, package')
   session.prompt=async()=>({ok:false});
   await assert.rejects(searchLore(ctx,'library','问题'),/prompt/);
   assert.equal(calls.length,2);
+  // Leaving the panel during creation must not submit the stale question.
+  const early=new AbortController();
+  session.create=async ({sessionId})=>{early.abort();return {ok:true,value:{sessionId}};};
+  session.prompt=async()=>assert.fail('prompt after cancellation');
+  await assert.rejects(searchLore(ctx,'library','问题',null,early.signal),{name:'AbortError'});
+  // A prompt may finish after unmount even when the host ignores the signal.
+  const late=new AbortController();
+  session.create=async ({sessionId})=>({ok:true,value:{sessionId}});
+  session.prompt=async (_,signal)=>{
+    assert.equal(signal,late.signal);late.abort();return {ok:true,value:{accepted:true}};
+  };
+  workspace.openSession=()=>assert.fail('stale session navigation');
+  await assert.rejects(searchLore(ctx,'library','问题',null,late.signal),{name:'AbortError'});
   console.log('PASS: lore workspace, default and selected models, selection and prompt failures');
 }
 
@@ -242,9 +255,13 @@ console.log('PASS: calendar, 192 slots, leap day, midnight, host tool, package')
   };
   let api;
   const win={localStorage,__ModuleLoader__:{load({factory}){api=factory(()=>({}));}}};
-  const source=read('client.js').replace('  return {inject:', '  return {exportRoom,planRoom,applyRoom,load,chatKey,key,readChats,saveChats,switchChat}; return {inject:');
+  const source=read('client.js').replace('  return {inject:', '  return {exportRoom,planRoom,applyRoom,load,chatKey,key,readChats,saveChats,switchChat,commitChat,zh,en}; return {inject:');
   new Function('window','localStorage',source)(win,localStorage);
   const {key,chatKey,exportRoom,planRoom,applyRoom,load,readChats,switchChat,saveChats}=api;
+  for(const dict of [api.zh,api.en]){
+    assert.ok(dict.loreDownload&&dict.download);
+    assert.notEqual(dict.loreDownload,dict.download);
+  }
   const name='测试角色',history=[['你好','欢迎']],profile={name,prompt:'自定义',special:'生日'};
   store.set(key,JSON.stringify({rows:[{name,month:2,day:29,id:'old'}],profiles:[profile],lead:false}));
   store.set(chatKey(name),JSON.stringify({sessionId:'old-device',history,archives:[{sessionId:'old-device-2',history:[['a','b']]}]}));
@@ -259,6 +276,8 @@ console.log('PASS: calendar, 192 slots, leap day, midnight, host tool, package')
   for(const bad of [{format:'future'},{rows:[{name,month:2,day:30}]},{profiles:[{}]},{chats:[{name,threads:[{history:[1]}]}]}]){
     assert.throws(()=>planRoom({...file,...bad}));
   }
+  assert.throws(()=>planRoom({...file,profiles:[{...profile,prompt:'  '}]}));
+  assert.throws(()=>planRoom({...file,chats:[{name,threads:[{history:[['问题','a'.repeat(6001)]]}]}]}));
   assert.equal(store.size,0);
   const plan=planRoom(file);
   assert.deepEqual(plan.counts,[1,1,2,0]);
@@ -277,5 +296,57 @@ console.log('PASS: calendar, 192 slots, leap day, midnight, host tool, package')
   assert.deepEqual(load().profiles,[profile]);
   assert.equal(readChats([name])[name].sessionId,'new-device');
   assert.equal(readChats([name])[name].archives.length,2);
+  const thread={...current,loreWorkspace:'library',forceBirthday:true,manual:'喝茶'};
+  const blank=switchChat(thread);
+  assert.equal(blank.loreWorkspace,'library');
+  assert.equal(switchChat(blank,0).loreWorkspace,'library');
+  assert(!blank.forceBirthday&&!blank.manual);
+  const base=readChats([name])[name];
+  const makeReply=q=>({...base,history:[...base.history,[q,'答']]});
+  const first=await api.commitChat(name,base,makeReply('甲'),true);
+  assert(!first.conflict);
+  await assert.rejects(api.commitChat(name,base,switchChat(base)),/stale/);
+  const second=await api.commitChat(name,base,makeReply('乙'),true);
+  assert(second.conflict);
+  const latest=readChats([name])[name];
+  assert.deepEqual(latest.history,makeReply('甲').history);
+  assert.deepEqual(latest.archives[0],{sessionId:'',history:makeReply('乙').history});
+  assert.deepEqual(latest.archives.slice(1),base.archives);
+  assert(!store.get(chatKey(name)).includes('loreWorkspace'));
+  store.delete(chatKey(name));
+  await assert.rejects(api.commitChat(name,base,makeReply('丙'),true),/stale/);
+  assert(!store.has(chatKey(name)));
+  console.log('PASS: parallel replies, stale writes, thread settings and locale keys');
   console.log('PASS: migration, optional chats, duplicate and invalid files, rollback, local conflicts');
+}
+
+// Drive home navigation and preference changes without real timers or a browser.
+{
+  let home=null,whale=false,callback,observer,click;
+  const moon={style:{},getContext:()=>({clearRect(){},fillRect(){}}),setAttribute(){},remove(){}};
+  const body={append(){},hasAttribute:k=>k==='data-ds-dark-theme'||whale};
+  const document={body,createElement:()=>moon,querySelector:()=>home&&{parentElement:home},
+    addEventListener(type,fn){if(type==='click')click=fn;},removeEventListener(){}};
+  const reduced={matches:false,addEventListener(){},removeEventListener(){}};
+  class Observer{constructor(fn){observer=fn;}observe(){}disconnect(){}}
+  const install=new Function('document','window','matchMedia','MutationObserver','setTimeout','clearTimeout',
+    read('blood-moon.js')+'\nreturn installBloodMoon;')(
+      document,{getSelection:()=>null},()=>reduced,Observer,fn=>{callback=fn;},()=>{callback=null;});
+  const dispose=install();
+  assert(moon.hidden&&!callback);
+  const navigate=()=>observer([{type:'childList',addedNodes:[{nodeType:1,matches:()=>true}],removedNodes:[]}]);
+  home={isConnected:true,contains:()=>true};navigate();
+  callback();
+  assert(!moon.hidden);
+  whale=true;observer([{type:'attributes'}]);
+  assert(moon.hidden&&!callback);
+  whale=false;observer([{type:'attributes'}]);
+  click({button:0,target:{closest:()=>null}});
+  assert(!moon.hidden);
+  home=null;navigate();
+  assert(moon.hidden&&!callback);
+  reduced.matches=true;home={isConnected:true};navigate();
+  assert(moon.hidden&&!callback);
+  dispose();
+  console.log('PASS: automatic and manual moon, navigation, whale and reduced motion');
 }

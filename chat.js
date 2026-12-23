@@ -27,15 +27,33 @@
   function Chat({busyRef,state,commit,ctx,now,t,target,close}){
     const names=[...new Set([...data.names,...state.profiles.map(p=>p.name)])];
     const [people,setPeople]=useState(()=>readChats(names)),[route,pick]=useState('');
-    const saved=useRef(people),[warning,warn]=useState('');
+    const warning=Object.keys(people).filter(n=>people[n].unreadable||people[n].unsaved).join('、');
     useEffect(()=>{
-      const missing=names.filter(n=>!Object.hasOwn(people,n));
-      if(!missing.length)return;
-      const loaded=readChats(missing);
-      saved.current={...saved.current,...loaded};
-      setPeople(old=>({...old,...loaded}));
-    },[state.profiles]);
-    useEffect(()=>{busyRef.current=Object.values(people).some(p=>p.pending||p.moving);warn(saveChats(people,saved));},[people]);
+      busyRef.current=Object.values(people).some(p=>p.pending||p.moving||p.unsaved);
+    },[people]);
+    useEffect(()=>{
+      function sync(e){
+        const changed=e?.key?names.filter(n=>chatKey(n)===e.key):names;
+        if(!changed.length)return;
+        const loaded=readChats(changed);
+        setPeople(old=>{
+          const next={...old};
+          for(const n of changed){
+            const p=old[n],fresh=loaded[n];
+            if(p?.pending||p?.moving||p?.unsaved)continue;
+            if(p&&p.unreadable===fresh.unreadable&&storedChat(p)===storedChat(fresh))continue;
+            // Drafts and library selections are local to this window.
+            const sameThread=p?.sessionId&&p.sessionId===fresh.sessionId;
+            next[n]={...(sameThread?p:{}),...fresh,text:p?.text,loreWorkspace:p?.loreWorkspace};
+          }
+          return next;
+        });
+      }
+      sync();
+      window.addEventListener('storage',sync);
+      window.addEventListener('focus',sync);
+      return ()=>{window.removeEventListener('storage',sync);window.removeEventListener('focus',sync);};
+    },[state.profiles,target]);
     const models=useModelCatalog(ctx,target);
     if(!target||target.win?.closed)return null;
     const floating=!target.win;
@@ -51,6 +69,9 @@
       h('section',{className:'sr-chat'},h(Roster,{names,state,commit,ctx,t,now,visible:true,people,setPeople,route,invalid,owner:target.win||window,close})));
     return floating?content:target.createPortal(content,target.win.document.body);
   }
+  zh.retrySave='重试保存';en.retrySave='Retry save';
+  zh.branched='其他窗口已更新对话，本次回复已单独存入旧对话。';
+  en.branched='Another window updated the chat. This reply was saved separately in History.';
   zh.scope='全角色共用选模。换模型后，所选模型将收到该角色最近 12 轮对话。';en.scope='All characters use this model. It receives the selected character’s last 12 turns.';
   zh.reselect='所选模型不可用，请重新选择。';en.reselect='Selected model unavailable. Choose another.';
   Object.assign(zh,{chatLore:'参考资料',noLore:'关闭（仅使用角色设定）',loreHint:'仅此角色。每轮会把时间线和匹配的人物档案发送给所选模型，增加输入用量。',noLibrary:'请先在 DSH 打开影实资料库工作区，再重新打开聊天。'});
@@ -70,22 +91,41 @@
     const status=a=>a.tired?t('tired'):a.label;
     useEffect(()=>{if(log.current&&visible)log.current.scrollTop=log.current.scrollHeight;},[name,p.history,p.pending,visible,s.ask]);
     function go(target){setDraft(null);select(target);}
+    function checkThread(){
+      if(p.unsaved){update({error:t('unsaved')});return false;}
+      if(chatIsCurrent(name,p))return true;
+      const fresh=readChats([name])[name];
+      setPeople(old=>({...old,[name]:{...fresh,text:p.text,loreWorkspace:p.loreWorkspace,error:t('stale')}}));
+      return false;
+    }
+    async function saveReply(base,thread){
+      try{
+        const {next,conflict}=await commitChat(name,base,thread,true);
+        update({...next,text:'',unsaved:null,error:conflict?t('branched'):''});
+      }catch{
+        // Keep the reply visible and retryable without calling the model again.
+        update({...thread,text:'',unsaved:{base,thread}});
+      }
+    }
     async function send(e){
       e.preventDefault();e.stopPropagation();
       const text=p.text?.trim();
-      if(invalid||!text||busy.current||p.pending||draft!==null)return;
+      if(invalid||!text||busy.current||p.pending||p.moving||draft!==null||!checkThread())return;
       const live=scene(data,name,{...p,dates});
       if(live.ask||live.key!==s.key){update({error:live.ask?t('wake'):t('change')});return;}
       busy.current=true;update({pending:true,error:''});
       try{
         const payload={profile,dates,name,text,history:history.slice(-12),manual:p.manual,wake:p.wake,forceBirthday:p.forceBirthday,route:route?JSON.parse(route):null};
         if(p.loreWorkspace)payload.loreWorkspace=p.loreWorkspace;
-        const result=await sendIsolated(ctx.remote,p.sessionId,payload,sessionId=>update({sessionId}));
+        let sessionId=p.sessionId;
+        const result=await sendIsolated(ctx.remote,sessionId,payload,id=>{sessionId=id;});
         if(!result){update({error:t('newSession')});return;}
         const reply=result.ok&&result.value?.result;
         if(!reply||reply.kind!=='success'||!reply.text){update({error:reply?.text||t('failed')});return;}
         const prefix=chatPrefix(payload);
-        update({history:[...history,[text,reply.text.startsWith(prefix)?reply.text.slice(prefix.length):reply.text]],text:''});
+        const answer=reply.text.startsWith(prefix)?reply.text.slice(prefix.length):reply.text;
+        const thread={sessionId,history:[...history,[text,answer]],archives:p.archives||[]};
+        await saveReply(p,thread);
       }catch{update({error:t('failed')});}
       finally{busy.current=false;update({pending:false});}
     }
@@ -111,7 +151,7 @@
       }
       finish([...state.profiles.filter(r=>r.name!==role.name),role],rows);
     }
-    const settings=button(t(name?'settings':'createRole'),()=>{edit(true);warn('');},{disabled:p.pending||p.moving||draft!==null});
+    const settings=button(t(name?'settings':'createRole'),()=>{edit(true);warn('');},{disabled:p.pending||p.moving||!!p.unsaved||draft!==null});
     if(editing){
       const area=(field,maxLength,rows)=>h('label',{style:{display:'block',margin:'12px 0'}},t(field),h('textarea',{name:field,rows,maxLength,defaultValue:profile?.[field]||'',style:{display:'block',width:'100%',boxSizing:'border-box',marginTop:6,background:'var(--well)',color:'inherit',border:'1px solid var(--line)',borderRadius:8,padding:10,resize:'vertical'}}));
       return h('form',{onSubmit:submitRole},style,h('strong',null,name||t('createRole')),
@@ -131,18 +171,33 @@
       t(p.forceBirthday?'birthdayAuto':'birthdayOn'),
       ()=>update({forceBirthday:!p.forceBirthday}),
       {disabled:p.pending||p.moving});
-    function changeThread(i){setPeople(old=>({...old,[name]:switchChat(old[name],i)}));setDraft(null);}
-    return h('div',null,style,h('div',{className:'sr-row'},button(t('back'),()=>go(''),{disabled:p.pending}),h('strong',null,name+(s.birthday?' 🎂 '+t(p.forceBirthday?'birthdayManual':'birthdayNow'):'')),settings,h('small',null,s.range),(p.sessionId||history.length>0)&&button(t('restart'),()=>{if(owner.confirm(t('resetChat')))changeThread(-1);},{disabled:p.pending})),
+    async function changeThread(i){
+      if(busy.current||p.pending||p.moving||!checkThread())return;
+      busy.current=true;update({pending:true});
+      try{
+        const {next}=await commitChat(name,p,switchChat(p,i));
+        setPeople(old=>({...old,[name]:next}));
+        setDraft(null);
+      }catch(err){update({pending:false,error:t(err.message==='stale'?'stale':'storage')});}
+      finally{busy.current=false;}
+    }
+    return h('div',null,style,h('div',{className:'sr-row'},button(t('back'),()=>go(''),{disabled:p.pending||p.moving}),h('strong',null,name+(s.birthday?' 🎂 '+t(p.forceBirthday?'birthdayManual':'birthdayNow'):'')),settings,h('small',null,s.range),(p.sessionId||history.length>0)&&button(t('restart'),()=>{if(owner.confirm(t('resetChat')))changeThread(-1);},{disabled:p.pending||p.moving||!!p.text||!!p.unsaved})),
       p.sessionId&&button(p.moving?t('wait'):t('transfer')+' · '+history.length,async()=>{
-        if(busy.current)return;
+        if(busy.current||p.moving||!checkThread())return;
         busy.current=true;update({moving:true,moveError:''});
         try{await continueInDSH(ctx,{sourceId:p.sessionId,profile,dates,name,history,manual:p.manual,wake:p.wake,forceBirthday:p.forceBirthday});window.focus();close();}
         catch(e){update({moveError:t('transferError')+'：'+e.message});}
         finally{busy.current=false;update({moving:false});}
-      },{disabled:p.pending||p.moving||!history.length||!!p.text}),
+      },{disabled:p.pending||p.moving||!!p.unsaved||!history.length||!!p.text}),
+      p.unsaved&&button(t('retrySave'),async()=>{
+        if(busy.current||p.pending)return;
+        busy.current=true;update({pending:true});
+        try{await saveReply(p.unsaved.base,p.unsaved.thread);}
+        finally{busy.current=false;update({pending:false});}
+      },{disabled:p.pending}),
       p.moveError&&h('small',{role:'alert'},p.moveError),
       p.sessionId&&h('small',null,t('native')),
-      !!p.archives?.length&&h('details',{key:name+(p.sessionId||'')},h('summary',null,t('past')+' · '+p.archives.length),p.archives.map((c,i)=>button((c.history[0]?.[0]||c.sessionId||t('past')).slice(0,26)+' · '+c.history.length,()=>changeThread(i),{key:c.sessionId||i,disabled:p.pending||!!p.text}))),
+      !!p.archives?.length&&h('details',{key:name+(p.sessionId||'')},h('summary',null,t('past')+' · '+p.archives.length),p.archives.map((c,i)=>button((c.history[0]?.[0]||c.sessionId||t('past')).slice(0,26)+' · '+c.history.length,()=>changeThread(i),{key:c.sessionId||i,disabled:p.pending||p.moving||!!p.unsaved||!!p.text}))),
       s.ask?h('article',{role:'alert'},h('em',{style:{display:'inline-flex',alignItems:'center',gap:4}},moonMark(12),s.label),h('p',null,name+t('wake')),h('div',{className:'sr-row'},
         birthdayButton,button(t('no'),()=>go('')),button(t('yes'),()=>{update({wake:s.key,error:''});setDraft(null);}),p.manual&&button(t('restore'),()=>update({manual:'',wake:null,error:''})))):
       h('div',null,
@@ -156,5 +211,5 @@
           ...libraries.map(w=>h('option',{key:w.workspaceId,value:w.workspaceId},w.path||w.title)))),
         p.loreWorkspace?h('small',null,t('loreHint')):!libraries.length&&h('small',null,t('noLibrary')),
         p.error&&h('small',{role:'alert'},p.error),
-        h('form',{className:'sr-row',onSubmit:send},h('input',{value:p.text||'',disabled:p.pending,maxLength:1500,placeholder:t('say'),'aria-label':t('say'),onChange:e=>update({text:e.target.value})}),h('button',{type:'submit',disabled:invalid||p.pending||!p.text?.trim()||draft!==null},t(p.pending?'wait':'send'))),h('small',null,t('notice'))));
+        h('form',{className:'sr-row',onSubmit:send},h('input',{value:p.text||'',disabled:p.pending||p.moving||!!p.unsaved,maxLength:1500,placeholder:t('say'),'aria-label':t('say'),onChange:e=>update({text:e.target.value})}),h('button',{type:'submit',disabled:invalid||p.pending||p.moving||!!p.unsaved||!p.text?.trim()||draft!==null},t(p.pending?'wait':'send'))),h('small',null,t('notice'))));
   }

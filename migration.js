@@ -42,7 +42,7 @@
       rows.push({name:r.name,month:r.month,day:r.day,id:crypto.getRandomValues(new Uint32Array(4)).join('-')});
     }
     for(const p of file.profiles){
-      checkBackup(validProfile(p));
+      checkBackup(validProfile(p)&&(data.names.includes(p.name)||p.prompt.trim()));
       if(names.has(p.name)){skipped++;continue;}
       names.add(p.name);
       profiles.push({name:p.name,prompt:p.prompt,special:p.special});
@@ -59,6 +59,7 @@
       let current=old,changed=false;
       for(const thread of threads){
         const {history}=portableThread(thread),id=JSON.stringify(history);
+        checkBackup(history.every(validTurn));
         if(!history.length||known.has(id)){skipped++;continue;}
         known.add(id);
         // Never reuse a session identifier from another device.

@@ -32,10 +32,17 @@
     if(!brush)return ()=>{};
     document.body.append(moon);
     const reduced=matchMedia('(prefers-reduced-motion: reduce)');
-    let timer;
+    let timer,home=null;
+    function activeHome(){
+      if(document.hidden||reduced.matches||!document.body.hasAttribute('data-ds-dark-theme')||
+        document.body.hasAttribute('data-eminence-whale'))return null;
+      return document.querySelector('canvas[data-home-whale]')?.parentElement||null;
+    }
+    moon.hidden=true;
     function play(){
       const start=performance.now();
       function frame(){
+        if(!home||home!==activeHome()){reset();return;}
         const t=performance.now()-start;
         if(t>=5400){
           moon.hidden=true;
@@ -50,24 +57,31 @@
       frame();
     }
     function reset(){
+      const next=activeHome();
+      if(home===next)return;
+      home=next;
       clearTimeout(timer);
       moon.hidden=true;
-      if(document.body.hasAttribute('data-ds-dark-theme')&&!document.hidden&&!reduced.matches)
-        timer=setTimeout(play,2500);
+      if(home)timer=setTimeout(play,2500);
     }
     function clickHome(e){
-      if(e.button!==0||e.defaultPrevented||document.hidden||reduced.matches||
-        !document.body.hasAttribute('data-ds-dark-theme')||document.body.hasAttribute('data-eminence-whale'))return;
-      const frame=document.querySelector('canvas[data-home-whale]')?.parentElement;
+      if(e.button!==0||e.defaultPrevented)return;
+      const frame=activeHome();
       if(!frame?.contains(e.target)||e.target.closest('button,a,input,textarea,select,label,summary,[role="button"],[contenteditable="true"],[role="textbox"],[data-composer-card]'))return;
       const selection=window.getSelection();
       if(selection&&!selection.isCollapsed&&frame.contains(selection.anchorNode))return;
+      home=frame;
       clearTimeout(timer);
       play();
     }
     document.addEventListener('click',clickHome);
-    const observer=new MutationObserver(reset);
-    observer.observe(document.body,{attributes:true,attributeFilter:['data-ds-dark-theme']});
+    // The host mounts and removes the home canvas without changing the theme.
+    const observer=new MutationObserver(records=>{
+      if(home&&!home.isConnected||records.some(r=>r.type==='attributes'||
+        [...r.addedNodes,...r.removedNodes].some(n=>n.nodeType===1&&
+          (n.matches('canvas[data-home-whale]')||n.querySelector('canvas[data-home-whale]')))))reset();
+    });
+    observer.observe(document.body,{childList:true,subtree:true,attributeFilter:['data-ds-dark-theme','data-eminence-whale','data-home-whale']});
     reduced.addEventListener('change',reset);
     document.addEventListener('visibilitychange',reset);
     reset();
