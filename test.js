@@ -263,8 +263,9 @@ console.log('PASS: calendar, 192 slots, leap day, midnight, host tool, package')
     assert.notEqual(dict.loreDownload,dict.download);
   }
   const name='测试角色',history=[['你好','欢迎']],profile={name,prompt:'自定义',special:'生日'};
+  const atLimit=[['问'.repeat(6000),'答'.repeat(6000)]];
   store.set(key,JSON.stringify({rows:[{name,month:2,day:29,id:'old'}],profiles:[profile],lead:false}));
-  store.set(chatKey(name),JSON.stringify({sessionId:'old-device',history,archives:[{sessionId:'old-device-2',history:[['a','b']]}]}));
+  store.set(chatKey(name),JSON.stringify({sessionId:'old-device',history,archives:[{sessionId:'old-device-2',history:atLimit}]}));
   assert.deepEqual(exportRoom(false).chats,[]);
   const file=JSON.parse(JSON.stringify(exportRoom(true)));
   assert(!JSON.stringify(file).includes('old-device'));
@@ -277,7 +278,17 @@ console.log('PASS: calendar, 192 slots, leap day, midnight, host tool, package')
     assert.throws(()=>planRoom({...file,...bad}));
   }
   assert.throws(()=>planRoom({...file,profiles:[{...profile,prompt:'  '}]}));
-  assert.throws(()=>planRoom({...file,chats:[{name,threads:[{history:[['问题','a'.repeat(6001)]]}]}]}));
+  for(const [question,answer] of [['问'.repeat(6001),'答'],['问','答'.repeat(6001)]]){
+    const oversized={sessionId:'',history:[[question,answer]]};
+    assert.throws(()=>planRoom({...file,chats:[{name,threads:[oversized]}]}),/invalid backup/);
+    for(const chat of [{...oversized,archives:[]},{sessionId:'',history,archives:[oversized]}]){
+      store.set(chatKey(name),JSON.stringify(chat));
+      assert.throws(()=>exportRoom(true),/invalid backup/);
+      assert.deepEqual(exportRoom(false).chats,[]);
+      assert.deepEqual(JSON.parse(store.get(chatKey(name))),chat);
+      store.delete(chatKey(name));
+    }
+  }
   assert.equal(store.size,0);
   const plan=planRoom(file);
   assert.deepEqual(plan.counts,[1,1,2,0]);
@@ -289,6 +300,7 @@ console.log('PASS: calendar, 192 slots, leap day, midnight, host tool, package')
   const people=readChats([name]),current=people[name];
   assert.equal(current.sessionId,'');
   assert.deepEqual(current.history,history);
+  assert.deepEqual(current.archives[0].history,atLimit);
   assert.deepEqual(switchChat(current,0).archives[0].history,history);
   assert.equal(saveChats({[name]:{...current,sessionId:'new-device'}},{current:people}),'');
   const other={...file,profiles:[{...profile,prompt:'different'}],chats:[{name,threads:[{history:[['x','y']]}]}]};

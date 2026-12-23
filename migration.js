@@ -1,8 +1,7 @@
   const backupFormat='dsh-eminence/1';
   function checkBackup(ok){if(!ok)throw Error('invalid backup');}
   function portableThread(c){
-    checkBackup(Array.isArray(c?.history)&&c.history.every(pair=>
-      Array.isArray(pair)&&pair.length===2&&pair.every(v=>typeof v==='string')));
+    checkBackup(Array.isArray(c?.history)&&c.history.every(validTurn));
     return {history:c.history};
   }
   function exportRoom(includeChats){
@@ -59,7 +58,6 @@
       let current=old,changed=false;
       for(const thread of threads){
         const {history}=portableThread(thread),id=JSON.stringify(history);
-        checkBackup(history.every(validTurn));
         if(!history.length||known.has(id)){skipped++;continue;}
         known.add(id);
         // Never reuse a session identifier from another device.
