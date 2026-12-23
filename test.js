@@ -426,6 +426,55 @@ function chatWindow(initial){
   assert.equal(tab.requests[0].text,'新草稿');
   console.log('PASS: draft confirmation after cross-window switches and late storage events');
 }
+{
+  const original={sessionId:'old',history:[['原问题','原回复']],archives:[{sessionId:'other',history:[['无关','存档']]}]};
+  const recovered={sessionId:'',history:[...original.history,['新问题','回复']],archives:[]};
+  const tab=chatWindow(original);
+  tab.type('新问题');
+  tab.onReply=()=>{tab.chat=null;};
+  await tab.send();
+  assert.equal(tab.chat,null); // Do not undo a deletion without explicit action.
+  assert(tab.input().disabled);
+  assert(tab.button('另存为新对话'));
+  tab.full=true;
+  await tab.button('另存为新对话').onClick();
+  assert.equal(tab.chat,null);
+  tab.full=false;
+  await tab.button('另存为新对话').onClick();
+  assert.deepEqual(tab.chat,recovered);
+  assert.equal(tab.requests.length,1);
+  assert(!tab.input().disabled);
+  assert(!tab.button('另存为新对话'));
+  tab.onReply=null;
+  tab.type('继续');
+  await tab.send();
+  assert.equal(tab.requests[1].id,'new');
+  assert.deepEqual(tab.requests[1].history,recovered.history);
+
+  const retry=chatWindow(original);
+  retry.full=true;
+  retry.type('新问题');
+  await retry.send();
+  retry.full=false;
+  retry.chat=null; // Cleared after the first failed save.
+  await retry.button('重试保存').onClick();
+  assert.equal(retry.chat,null);
+  const latest={sessionId:'latest',history:[['另一个窗口','新对话']],archives:[]};
+  retry.chat=latest;
+  await retry.button('另存为新对话').onClick();
+  assert.deepEqual(retry.chat,{...latest,archives:[{sessionId:'',history:recovered.history}]});
+  assert.equal(retry.requests.length,1);
+
+  const quota=chatWindow(original);
+  quota.full=true;
+  quota.type('新问题');
+  await quota.send();
+  quota.full=false;
+  await quota.button('重试保存').onClick();
+  assert.deepEqual(quota.chat,{...original,history:recovered.history});
+  assert.equal(quota.requests.length,1);
+  console.log('PASS: explicit recovery after deletion, concurrent recreation and quota retries');
+}
 
 // Drive home navigation and preference changes without real timers or a browser.
 {

@@ -398,6 +398,9 @@ window.__ModuleLoader__.load({id:'dsh-eminence',factory(require){
     return floating?content:target.createPortal(content,target.win.document.body);
   }
   zh.retrySave='重试保存';en.retrySave='Retry save';
+  zh.saveAsNew='另存为新对话';en.saveAsNew='Save as new chat';
+  zh.chatCleared='原记录已清除。另存会保留这段对话和本次回复，不恢复其他存档。';
+  en.chatCleared='The original chat was cleared. Saving as new keeps this conversation and reply without restoring other archives.';
   zh.confirmDraft='这份草稿写于另一段对话。要发送到当前对话吗？取消后会保留草稿。';
   en.confirmDraft='This draft was written in another chat. Send it to the current chat? Cancel to keep the draft.';
   zh.branched='其他窗口已更新对话，本次回复已单独存入旧对话。';
@@ -433,13 +436,19 @@ window.__ModuleLoader__.load({id:'dsh-eminence',factory(require){
       const draftThread=text?(p.draftThread||{sessionId:p.sessionId,history:p.history}):null;
       update({text,draftThread});
     }
-    async function saveReply(base,thread){
+    async function saveReply(base,thread,asNew=false){
       try{
-        const {next,conflict}=await commitChat(name,base,thread,true);
-        update({...next,text:'',draftThread:null,unsaved:null,error:conflict?t('branched'):''});
+        // Expect missing storage on recovery. A concurrent new chat wins the current slot.
+        const {next,conflict}=asNew
+          ?await commitChat(name,{},{sessionId:'',history:thread.history,archives:[]},true)
+          :await commitChat(name,base,thread,true);
+        if(conflict||asNew){
+          setPeople(old=>({...old,[name]:{...next,loreWorkspace:old[name].loreWorkspace,error:conflict?t('branched'):''}}));
+        }else update({...next,text:'',draftThread:null,unsaved:null,error:''});
       }catch{
         // Keep the reply visible and retryable without calling the model again.
-        update({...thread,text:'',draftThread:null,unsaved:{base,thread}});
+        const cleared=asNew||(base.history!==undefined&&chatIsCurrent(name,{}));
+        update({...thread,text:'',draftThread:null,unsaved:{base,thread,cleared}});
       }
     }
     async function send(e){
@@ -527,10 +536,11 @@ window.__ModuleLoader__.load({id:'dsh-eminence',factory(require){
         catch(e){update({moveError:t('transferError')+'：'+e.message});}
         finally{busy.current=false;update({moving:false});}
       },{disabled:p.pending||p.moving||!!p.unsaved||!history.length||!!p.text}),
-      p.unsaved&&button(t('retrySave'),async()=>{
+      p.unsaved?.cleared&&h('small',{role:'alert'},t('chatCleared')),
+      p.unsaved&&button(t(p.unsaved.cleared?'saveAsNew':'retrySave'),async()=>{
         if(busy.current||p.pending)return;
         busy.current=true;update({pending:true});
-        try{await saveReply(p.unsaved.base,p.unsaved.thread);}
+        try{await saveReply(p.unsaved.base,p.unsaved.thread,p.unsaved.cleared);}
         finally{busy.current=false;update({pending:false});}
       },{disabled:p.pending}),
       p.moveError&&h('small',{role:'alert'},p.moveError),
