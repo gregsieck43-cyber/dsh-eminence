@@ -32,7 +32,13 @@ DeepSeek Harness（DSH）插件。打开界面后，会先播放魔力回路开�
 dsh plugin --profile desktop add github:minger-hsxz/dsh-eminence
 ```
 
-目前暂未发布到 npm，请从 GitHub 或本地目录安装。仓库根目录已经带有构建好的 `client.js`，安装时不用再跑构建。
+已经发布到 npm。刚发出去时，npm 搜索和部分插件目录可能还查不到，需要等一段时间。按包名直接安装不受影响：
+
+```text
+dsh plugin --profile desktop add dsh-eminence@0.0.6
+```
+
+仓库根目录已经带有构建好的 `client.js`，安装时不用再跑构建。
 
 从本地目录安装：
 
