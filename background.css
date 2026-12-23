@@ -35,6 +35,8 @@ body[data-ds-dark-theme] {
   --eminence-gold: #ebcb89;
   --eminence-tint: #39232ae6;
 }
+.eminence-moon path:first-child { fill:#decaff }
+.eminence-moon path:last-child { fill:#ffdb85 }
 .eminence-moon { display:block; color:var(--eminence-gold); flex:none }
 .eminence-wordmark,.eminence-hero {
   display:inline-flex;

@@ -398,16 +398,17 @@ window.__ModuleLoader__.load({id:'dsh-eminence',factory(require){
         '你目录里的dsh是什么...大烧货吗...?','恭喜你实现token自由！token全跑了！','真当我是便宜货啊...'
       ]);
       // Large, single-line bubbles need shorter lines.
-      const shortLines=['V！','潜伏于影...','月亮真红啊...','时间不多了...','如暗影大人所料！','汪！'];
+      const riceLine='「I LOVE RICE...」';
+      const shortLines=['V！','潜伏于影...','月亮真红啊...','没有token了...','如暗影大人所料！','汪！'];
       const lines=[
-        '实验经费...再多点就好了...','「I LOVE RICE...」','暴走要开始了...',
-        '潜伏于影，狩猎阴影之人...','快逃吧...如果还想活命的话。',
-        '这个世界上...真的有教团？','刚才那句很帅吧？我练了三天。',
-        '路人奥义第四十八式...假装没看到账单！','伽马，报销单就交给你了。',
-        '阿尔法禁止的实验...换个名字就好。','再睡五分钟...实验还在跑...',
+        '实验经费...再多点就好了...',riceLine,'暴走要开始了...',
+        '潜伏于影，狩猎阴影之人...','快逃吧...如果还想活命的话',
+        '这个世界上...真的有教团？','刚才那句很帅吧？我练了三天',
+        '路人奥义第四十八式...假装没看到账单！','伽马，报销单就交给你了',
+        '阿尔法禁止的实验...换个名字就好','再睡五分钟...实验还在跑...',
         '主人！德尔塔把猎物叼回来啦！','贝塔，刚才那句不用记！',
-        '史莱姆可是有九成九的魔力传导率哦。','今晚的月色...适合弹一首《月光》。',
-        '约翰·史密斯？没听过的名字呢。'
+        '史莱姆可是有九成九的魔力传导率哦','今晚的月色...适合弹一首《月光》',
+        '约翰·史密斯？没听过的名字呢'
       ];
       const styledRows=new Map();
       const rowOwner=new WeakMap();
@@ -415,6 +416,8 @@ window.__ModuleLoader__.load({id:'dsh-eminence',factory(require){
         const row=el.closest('.dshwv-trow')||el;
         const length=value.replace(/\.\.\./g,'…').length;
         row.dataset.eminenceLine=length<=6?'short':length<=15?'medium':'long';
+        if(value===riceLine)row.dataset.eminenceRice='true';
+        else delete row.dataset.eminenceRice;
         styledRows.set(node,row);
         rowOwner.set(row,node);
       }
@@ -424,7 +427,10 @@ window.__ModuleLoader__.load({id:'dsh-eminence',factory(require){
         if(node.data===(draws.get(node)??'庭院经费'))node.data=title;
         const row=styledRows.get(node);
         if(row){
-          if(rowOwner.get(row)===node)delete row.dataset.eminenceLine;
+          if(rowOwner.get(row)===node){
+            delete row.dataset.eminenceLine;
+            delete row.dataset.eminenceRice;
+          }
           styledRows.delete(node);
         }
         draws.delete(node);
@@ -537,7 +543,7 @@ window.__ModuleLoader__.load({id:'dsh-eminence',factory(require){
       return h('span',{className:'eminence-hero'},h(Moon,{size:31}),
         h('span',{className:'eminence-day'},'潜伏于影'),
         h('span',{className:'eminence-night'},'狩猎阴影'),
-        h('small',null,'暗影庭园'));
+        h('small',null,'暗影庭院'));
     }
     for(const [name,component] of [['sidebar.brand.mark',Moon],['sidebar.brand.name',Wordmark],['conversation.hero.brand.mark',HeroBrand]]){
       ctx.slots.inject(name,()=>ctx.slots.register({name,priority:-1},component));

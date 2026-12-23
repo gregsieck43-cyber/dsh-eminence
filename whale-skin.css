@@ -50,3 +50,21 @@ body:has(.dshwv-root img.dshwv-img:is([src="/dsh-whale/image.png"],[src^="/dsh-w
 }
 .dshwv-text [data-eminence-line="short"] {font-size:min(14cqw,40cqh) !important}
 .dshwv-text [data-eminence-line="long"] {font-size:min(9cqw,23cqh) !important}
+
+@keyframes eminence-rice-flow {
+  to {background-position:-200% 50%}
+}
+@supports (background-clip:text) {
+  @media (forced-colors:none) {
+    .dshwv-text [data-eminence-rice] {
+      background-image:linear-gradient(105deg,#3835aa,#7130bd 16%,#2651cb 34%,#0089c6 39%,#7deaff 40%,#2651cb 42%,#3835aa 50%,#7130bd 66%,#2651cb 84%,#0089c6 89%,#7deaff 90%,#2651cb 92%,#3835aa);
+      background-size:200% 100%;
+      background-clip:text;
+      -webkit-text-fill-color:transparent;
+      filter:drop-shadow(0 0 .12em #765cff55);
+    }
+    @media (prefers-reduced-motion:no-preference) {
+      .dshwv-text [data-eminence-rice] {animation:eminence-rice-flow 4s linear infinite}
+    }
+  }
+}
