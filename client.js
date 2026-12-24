@@ -170,6 +170,21 @@ async function searchLore(ctx,workspaceId,question,route=null,signal=new AbortCo
   return sessionId;
 }
 
+function mockRemote(fail=false){
+  return {
+    session:{create:async()=>({ok:true,value:{sessionId:'local-debug'}})},
+    commands:{async execute(id,command){
+      const prefix='/shadow-chat ';
+      if(id!=='local-debug'||!command.startsWith(prefix))return {ok:false};
+      const payload=JSON.parse(command.slice(prefix.length));
+      await new Promise(resolve=>setTimeout(resolve,300));
+      const result=fail?{kind:'error',text:'模拟请求失败，请关闭“模拟失败”后重试。'}:
+        {kind:'success',text:chatPrefix(payload)+'[模拟回复] 收到：'+payload.text};
+      return {ok:true,value:{result}};
+    }}
+  };
+}
+
 window.__ModuleLoader__.load({id:'dsh-eminence',factory(require){
   const {createElement:h,useState,useEffect,useRef}=require('react');
     const introKey='dsh-eminence.intro.v1';
@@ -801,7 +816,211 @@ window.__ModuleLoader__.load({id:'dsh-eminence',factory(require){
     withChats:'Include role chats and archives in export',download:'Export backup',upload:'Import backup',importHint:'Merge data? Local character settings win. Additional chats are archived. Reminder and appearance preferences will be restored.',
     counts:'New birthdays / profiles / chats / duplicates skipped',doneImport:'Migration complete',badBackup:'Check backup format, version and local storage space.',closeChat:'Wait for replies and close role chat first.'});
 
+  const riceLine='「I LOVE RICE...」';
+  const shortLines=['V！','潜伏于影...','月亮真红啊...','没有token了...','如暗影大人所料！','汪！'];
+  const lines=[
+    '实验经费...再多点就好了...',riceLine,'暴走要开始了...',
+    '潜伏于影，狩猎阴影之人...','快逃吧...如果还想活命的话',
+    '这个世界上...真的有教团？','刚才那句很帅吧？我练了三天',
+    '路人奥义第四十八式...假装没看到账单！','伽马，报销单就交给你了',
+    '阿尔法禁止的实验...换个名字就好','再睡五分钟...实验还在跑...',
+    '主人！德尔塔把猎物叼回来啦！','贝塔，刚才那句不用记！',
+    '史莱姆可是有九成九的魔力传导率哦','今晚的月色...适合弹一首《月光》',
+    '约翰·史密斯？没听过的名字呢'
+  ];
+  function useMoonPosition(){
+    const key='shadow-room.moon-position.v1';
+    const ref=useRef(null),drag=useRef(null),moved=useRef(false);
+    const [position,setPosition]=useState(()=>{
+      try{
+        const p=JSON.parse(localStorage.getItem(key));
+        if(Number.isFinite(p?.x)&&Number.isFinite(p.y))return p;
+      }catch{}
+      return null;
+    });
+    function place(p){
+      const el=ref.current;
+      if(!p||!el)return;
+      const edge=p.edge;
+      const clamp=(v,max)=>Math.max(0,Math.min(max,Math.max(0,v)));
+      Object.assign(el.style,{right:'auto',transform:'none',width:'35px',transition:'none',
+        borderRadius:({left:'0 15px 15px 0',right:'15px 0 0 15px',top:'0 0 15px 15px',bottom:'15px 15px 0 0'})[edge]||'15px',
+        borderRight:'1px solid #897056'});
+      const w=window.innerWidth-el.offsetWidth,h=window.innerHeight-el.offsetHeight;
+      el.style.left=clamp(edge==='left'?0:edge==='right'?w:p.x,w)+'px';
+      el.style.top=clamp(edge==='top'?0:edge==='bottom'?h:p.y,h)+'px';
+    }
+    useEffect(()=>{
+      function resize(){place(position);}
+      resize();
+      window.addEventListener('resize',resize);
+      return ()=>window.removeEventListener('resize',resize);
+    },[position]);
+    function finish(e){
+      if(drag.current?.id!==e.pointerId)return;
+      drag.current=null;
+      if(!moved.current)return;
+      const {left:x,top:y}=ref.current.getBoundingClientRect();
+      const gaps={left:x,right:window.innerWidth-ref.current.offsetWidth-x,
+        top:y,bottom:window.innerHeight-ref.current.offsetHeight-y};
+      const nearest=Object.keys(gaps).sort((a,b)=>gaps[a]-gaps[b])[0];
+      const next={x,y,edge:gaps[nearest]<=24?nearest:null};
+      place(next);
+      setPosition(next);
+      try{localStorage.setItem(key,JSON.stringify(next));}catch{}
+    }
+    return {ref,style:{touchAction:'none',userSelect:'none'},
+      onPointerDown(e){
+        if(!e.isPrimary||e.button!==0)return;
+        moved.current=false;
+        const el=e.currentTarget;
+        drag.current={id:e.pointerId,x:e.clientX,y:e.clientY,rect:el.getBoundingClientRect()};
+        el.setPointerCapture(e.pointerId);
+      },
+      onPointerMove(e){
+        const d=drag.current;
+        if(!d||d.id!==e.pointerId)return;
+        const dx=e.clientX-d.x,dy=e.clientY-d.y;
+        if(!moved.current&&Math.hypot(dx,dy)<5)return;
+        moved.current=true;
+        place({x:d.rect.left+dx,y:d.rect.top+dy});
+      },
+      onPointerUp:finish,onPointerCancel:finish,onLostPointerCapture:finish,
+      onClickCapture(e){if(moved.current&&e.detail){e.stopPropagation();moved.current=false;}}
+    };
+  }
+
+  function lineSize(value){
+    const length=value.replace(/\.\.\./g,'…').replace(/\n/g,'').length;
+    return length<=6?'short':length<=15?'medium':'long';
+  }
+
+  const bubbleColors=[['#274485','#f8fbff','#527ac5'],['#ffdae2','#30202c','#d56381']];
+  function BubbleSample({dark,path,value,width,flow,guides}){
+    const defaults=bubbleColors[+dark];
+    const [colors,paint]=useState(defaults);
+    const [ink,paper,line]=colors;
+    const box=useRef(null),row=useRef(null);
+    const [info,measure]=useState('');
+    useEffect(()=>{
+      const el=row.current,area=box.current;
+      function check(){
+        const font=getComputedStyle(el);
+        const count=Math.round(el.getBoundingClientRect().height/parseFloat(font.lineHeight));
+        const overflow=el.scrollHeight>area.clientHeight+1||el.scrollWidth>area.clientWidth+1;
+        measure(count+' 行 · '+parseFloat(font.fontSize).toFixed(1)+' px'+(overflow?' · 超出文字区':''));
+      }
+      check();
+      const observer=new ResizeObserver(check);
+      observer.observe(area);observer.observe(el);
+      return ()=>observer.disconnect();
+    },[value,width]);
+    const theme=dark?'深色':'浅色';
+    return h('div',{style:{flex:'1 1 255px',minWidth:0}},
+      h('div',{className:'sr-row'},h('strong',null,theme),h('small',{style:{color:info.includes('超出')?'#ff96a8':undefined}},info)),
+      h('div',{style:{background:dark?'#14111e':'#edf1fa',borderRadius:10,overflow:'auto',margin:'7px 0'}},
+        h('div',{style:{position:'relative',width,aspectRatio:'1026/700',margin:'8px auto'}},
+          h('svg',{viewBox:'0 0 1026 700',width:'100%',height:'100%',fill:paper,stroke:line,strokeWidth:18,strokeLinejoin:'round'},
+            path?h('path',{d:path}):h('rect',{x:14,y:14,width:880,height:476,rx:155}),
+            h('ellipse',{cx:352,cy:561,rx:37.5,ry:26}),h('ellipse',{cx:442,cy:646,rx:24.5,ry:18})),
+          h('div',{ref:box,className:'dshwv-text',style:{position:'absolute',left:'44.25%',top:'36%',width:'66%',height:'64%',
+            transform:'translate(-50%,-50%)',display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center',
+            textAlign:'center',opacity:1,transition:'none',outline:guides?'1px dashed #ed794d':'none'}},
+            h('div',{ref:row,'data-eminence-line':lineSize(value),'data-eminence-rice':flow?'true':undefined,
+              style:{flex:'none',fontWeight:700,color:ink}},
+              ...value.split('\n').flatMap((part,i)=>i?[h('br',{key:i}),part]:[part]))))),
+      h('div',{className:'sr-row'},...['文字','底色','描边'].map((label,i)=>
+        h('label',{key:i,style:{display:'flex',alignItems:'center',gap:3}},label,
+          h('input',{type:'color',value:colors[i],title:colors[i],disabled:flow&&i===0,
+            style:{width:30,height:25,padding:2,cursor:'pointer'},onChange:e=>{
+              const next=colors.slice();next[i]=e.target.value;paint(next);
+            }}))),
+        h('button',{type:'button',onClick:()=>paint(defaults)},'复原')),
+      h('small',{style:{fontFamily:'monospace'}},colors.join('  ')));
+  }
+
+  function BubbleLab(){
+    const [short,select]=useState(true),[index,pick]=useState(0);
+    const pool=short?shortLines:lines;
+    const [drafts,edit]=useState({});
+    const source=pool[index],value=drafts[source]??source;
+    const [flow,shine]=useState(null),[guides,guide]=useState(false);
+    const [path]=useState(()=>document.querySelector('.dshwv-root .dshwv-pop path.dshwv-bshape[fill="#ffffff" i][stroke="#203170" i]')?.getAttribute('d'));
+    const [width,size]=useState(()=>{
+      const actual=document.querySelector('.dshwv-root .dshwv-pop')?.offsetWidth;
+      return actual>=100&&actual<=480?actual:240;
+    });
+    const gradient=flow??(source===riceLine);
+    function go(i){pick(i);shine(null);}
+    const button=(name,fn,props)=>h('button',{type:'button',onClick:fn,...props},name);
+    return h('article',null,
+      h('div',{className:'sr-row'},h('strong',null,'余额挂件 · 气泡预览'),
+        h('small',null,path?'已读取挂件经典轮廓':'未检测到经典气泡，使用近似轮廓')),
+      h('div',{className:'sr-row',style:{margin:'10px 0'}},
+        ...[true,false].map(v=>button(v?'短句':'长句',()=>{select(v);go(0);},{key:String(v),'aria-pressed':short===v})),
+        button('上一句',()=>go((index+pool.length-1)%pool.length)),
+        h('select',{value:index,'aria-label':'选择台词',style:{flex:1,minWidth:100,padding:6},
+          onChange:e=>go(Number(e.target.value))},...pool.map((v,i)=>h('option',{key:v,value:i},(i+1)+' / '+pool.length+'  '+v))),
+        button('下一句',()=>go((index+1)%pool.length))),
+      h('div',{style:{display:'flex',flexWrap:'wrap',gap:14}},
+        ...[false,true].map(dark=>h(BubbleSample,{key:String(dark),dark,path,value,width,flow:gradient,guides}))),
+      h('div',{className:'sr-row',style:{margin:'12px 0'}},
+        h('label',null,'气泡宽度 '+width+' px'),
+        h('input',{type:'range',min:100,max:480,value:width,'aria-label':'气泡宽度',style:{flex:1,padding:0},onChange:e=>size(Number(e.target.value))}),
+        button('文字区边界',()=>guide(!guides),{'aria-pressed':guides}),
+        button('流光染色',()=>shine(!gradient),{'aria-pressed':gradient})),
+      h('textarea',{rows:2,value,'aria-label':'台词试排',style:{width:'100%',background:'var(--well)',color:'inherit',font:'inherit',padding:8,borderRadius:8},
+        onChange:e=>edit({...drafts,[source]:e.target.value})}),
+      h('div',{className:'sr-row'},h('small',{style:{flex:1}},'回车手动分行。改动只在预览中生效。'),
+        button('恢复原句',()=>{edit({...drafts,[source]:source});shine(null);})));
+  }
+
+  function DebugPage({close}){
+    const dialog=useRef(null);
+    const [history,record]=useState([]),[text,type]=useState(''),[name,choose]=useState(data.names[0]);
+    const [fail,toggle]=useState(false),[pending,wait]=useState(false),[error,warn]=useState('');
+    const session=useRef('');
+    useEffect(()=>{dialog.current.showModal();},[]);
+    function clear(){record([]);warn('');type('');session.current='';}
+    async function send(e){
+      e.preventDefault();
+      const input=text.trim();
+      if(!input||pending)return;
+      wait(true);warn('');
+      try{
+        const payload={name,text:input,history:history.slice(-12)};
+        const result=await sendIsolated(mockRemote(fail),session.current,payload,id=>{session.current=id;});
+        const reply=result?.ok&&result.value?.result;
+        if(reply?.kind!=='success'){warn(reply?.text||'模拟请求失败');return;}
+        record([...history,[input,reply.text.slice(chatPrefix(payload).length)]]);
+        type('');
+      }catch{warn('模拟请求异常');}
+      finally{wait(false);}
+    }
+    const action=(label,onClick,props)=>h('button',{type:'button',onClick,...props},label);
+    return h('dialog',{ref:dialog,className:'shadow-room-v1',style:{width:'min(740px,calc(100vw - 28px))',inset:0,margin:'auto',maxHeight:'94dvh'},'aria-label':'开发者调试页面',
+      onClose:close,onKeyDown:e=>e.stopPropagation()},
+      h('header',null,h('div',{className:'sr-row'},h('strong',null,'这是开发者调试页面'),
+        action('关闭',()=>dialog.current.close()))),
+      h('article',null,h('small',null,'仅本地模拟，不调用模型。关闭后清空测试记录。')),
+      h(BubbleLab),
+      h('article',null,h('strong',null,'对话测试'),
+        h('div',{className:'sr-row'},h('select',{'aria-label':'测试角色',value:name,disabled:pending,
+          onChange:e=>{choose(e.target.value);clear();}},...data.names.map(n=>h('option',{key:n},n))),
+          h('label',null,h('input',{type:'checkbox',checked:fail,disabled:pending,onChange:e=>toggle(e.target.checked)}),'模拟失败'),
+          action('清空',clear,{disabled:pending})),
+        h('div',{role:'log',style:{maxHeight:200,overflow:'auto',overflowWrap:'anywhere'}},
+          ...history.map(([q,a],i)=>h('p',{key:i,ref:el=>{if(el&&i===history.length-1)el.parentNode.scrollTop=el.parentNode.scrollHeight;}},
+            '你：'+q,h('br'),name+'：'+a))),
+        error&&h('em',{role:'alert'},error),
+        h('form',{className:'sr-row',onSubmit:send},
+          h('input',{value:text,maxLength:2000,style:{flex:1},disabled:pending,placeholder:'输入测试消息',onChange:e=>type(e.target.value)}),
+          h('button',{type:'submit',disabled:pending||!text.trim()},pending?'发送中…':'发送'))));
+  }
+
   function Panel({t,ctx}){
+    const moonProps=useMoonPosition();
+    const [debug,setDebug]=useState(false);
     const [includeChats,include]=useState(false),[notice,notify]=useState(''),[revision,reload]=useState(0);
     const fileInput=useRef(null),chatBusy=useRef(false);
     function download(){
@@ -917,7 +1136,11 @@ window.__ModuleLoader__.load({id:'dsh-eminence',factory(require){
     const pos=((now+28800000)%86400000)/864000;
     const next=s.birthdays[0];
     return h('div',{style:{display:'contents'}},h('style',null,css),
-      btn([h('svg',{key:'moon',width:21,height:21,viewBox:'0 0 24 24',fill:'currentColor','aria-hidden':true},h('path',{d:'M15 2A10 10 0 1 0 22 17A10 10 0 0 1 15 2M18 5l1 3 3 1-3 1-1 3-1-3-3-1 3-1Z'})),h('span',{key:'name'},t('title')),count>0&&h('b',{key:'badge'},count)],()=>{tick(Date.now());dialog.current.showModal();},{className:'shadow-toggle-v1',title:reminder||t('hint'),'aria-label':t('title')+' '+(reminder||t('hint')),'aria-haspopup':'dialog','aria-live':'polite'}),
+      btn([h('svg',{key:'moon',width:21,height:21,viewBox:'0 0 24 24',fill:'currentColor','aria-hidden':true},h('path',{d:'M15 2A10 10 0 1 0 22 17A10 10 0 0 1 15 2M18 5l1 3 3 1-3 1-1 3-1-3-3-1 3-1Z'})),h('span',{key:'name'},t('title')),count>0&&h('b',{key:'badge'},count)],e=>{
+        if(e.ctrlKey&&e.altKey){setDebug(true);return;}
+        tick(Date.now());dialog.current.showModal();
+      },{...moonProps,className:'shadow-toggle-v1',title:reminder||t('hint'),'aria-label':t('title')+' '+(reminder||t('hint')),'aria-haspopup':'dialog','aria-live':'polite'}),
+      debug&&h(DebugPage,{close:()=>setDebug(false)}),
       h('dialog',{ref:dialog,className:'shadow-room-v1','aria-label':t('title'),onKeyDown:e=>e.stopPropagation(),onClick:e=>{if(e.target!==dialog.current)return;const r=e.target.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)e.target.close();}},
         h('header',null,row('header',h('strong',{style:{display:'inline-flex',alignItems:'center',gap:6}},moonMark(18),t('title')),h('small',null,t('clock')+' '+s.time),btn('×',()=>dialog.current.close(),{'aria-label':t('close')})),
         row('tabs',...['calendar','now','lore'].map(k=>btn(t(k),()=>show(k),{key:k,'aria-pressed':tab===k})),btn(t('chat')+' ↗',launch,{style:{flex:1,whiteSpace:'nowrap'}})),
@@ -1113,24 +1336,11 @@ window.__ModuleLoader__.load({id:'dsh-eminence',factory(require){
         '你目录里的dsh是什么...大烧货吗...?','恭喜你实现token自由！token全跑了！','真当我是便宜货啊...'
       ]);
       // Large, single-line bubbles need shorter lines.
-      const riceLine='「I LOVE RICE...」';
-      const shortLines=['V！','潜伏于影...','月亮真红啊...','没有token了...','如暗影大人所料！','汪！'];
-      const lines=[
-        '实验经费...再多点就好了...',riceLine,'暴走要开始了...',
-        '潜伏于影，狩猎阴影之人...','快逃吧...如果还想活命的话',
-        '这个世界上...真的有教团？','刚才那句很帅吧？我练了三天',
-        '路人奥义第四十八式...假装没看到账单！','伽马，报销单就交给你了',
-        '阿尔法禁止的实验...换个名字就好','再睡五分钟...实验还在跑...',
-        '主人！德尔塔把猎物叼回来啦！','贝塔，刚才那句不用记！',
-        '史莱姆可是有九成九的魔力传导率哦','今晚的月色...适合弹一首《月光》',
-        '约翰·史密斯？没听过的名字呢'
-      ];
       const styledRows=new Map();
       const rowOwner=new WeakMap();
       function fitLine(node,el,value){
         const row=el.closest('.dshwv-trow')||el;
-        const length=value.replace(/\.\.\./g,'…').length;
-        row.dataset.eminenceLine=length<=6?'short':length<=15?'medium':'long';
+        row.dataset.eminenceLine=lineSize(value);
         if(value===riceLine)row.dataset.eminenceRice='true';
         else delete row.dataset.eminenceRice;
         styledRows.set(node,row);

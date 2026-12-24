@@ -166,3 +166,18 @@ export async function searchLore(ctx,workspaceId,question,route=null,signal=new 
   ui.openSession(sessionId);
   return sessionId;
 }
+
+export function mockRemote(fail=false){
+  return {
+    session:{create:async()=>({ok:true,value:{sessionId:'local-debug'}})},
+    commands:{async execute(id,command){
+      const prefix='/shadow-chat ';
+      if(id!=='local-debug'||!command.startsWith(prefix))return {ok:false};
+      const payload=JSON.parse(command.slice(prefix.length));
+      await new Promise(resolve=>setTimeout(resolve,300));
+      const result=fail?{kind:'error',text:'模拟请求失败，请关闭“模拟失败”后重试。'}:
+        {kind:'success',text:chatPrefix(payload)+'[模拟回复] 收到：'+payload.text};
+      return {ok:true,value:{result}};
+    }}
+  };
+}

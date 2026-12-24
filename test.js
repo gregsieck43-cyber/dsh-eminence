@@ -30,10 +30,10 @@ assert.doesNotMatch(await tool.execute({view:'now'}),/伽马|伊普西龙|暂无
 assert.match(await tool.execute({view:'birthdays'}),/1\/10 暗影/);
 const pkg=JSON.parse(read('package.json'));
 assert.equal(pkg.name,'dsh-eminence');
-assert.equal(pkg.version,'0.0.8');
+assert.equal(pkg.version,'0.0.9');
 assert.equal(read('VERSION').trim(),pkg.version);
-assert.match(read('README.md'),/\[0\.0\.8\]\(VERSION\)/);
-assert.match(read('CHANGELOG.md'),/## \[0\.0\.8\]/);
+assert.match(read('README.md'),/\[0\.0\.9\]\(VERSION\)/);
+assert.match(read('CHANGELOG.md'),/## \[0\.0\.9\]/);
 assert.match(read('client.js'),/欢迎来到暗影庭院/);
 assert.match(read('client.js'),/ces-slider-root/);
 assert.match(read('client.js'),/庭院经费/);
@@ -529,4 +529,88 @@ function chatWindow(initial){
   assert(moon.hidden&&!callback);
   dispose();
   console.log('PASS: automatic and manual moon, navigation, whale and reduced motion');
+}
+
+{
+  const {mockRemote,chatPrefix}=await import('./core.js');
+  const payload={name:'Alpha',text:'ping',history:[]};
+  let session;
+  const failed=await sendIsolated(mockRemote(true),null,payload,id=>session=id);
+  assert.equal(failed.value.result.kind,'error');
+  const retry=await sendIsolated(mockRemote(),session,payload,()=>assert.fail());
+  assert.equal(retry.value.result.kind,'success');
+  assert.ok(retry.value.result.text.startsWith(chatPrefix(payload)));
+  assert.ok(retry.value.result.text.endsWith('ping'));
+
+  const source=read('panel.js');
+  const hook=new Function('useRef','useState','useEffect','window','localStorage',
+    source.slice(source.indexOf('function useMoonPosition'),source.indexOf('function DebugPage'))+';return useMoonPosition()');
+  const storage=new Map();
+  const viewport={innerWidth:800,innerHeight:600,addEventListener(k,fn){this.resize=fn;}};
+  function mount(){
+    let effect;
+    const props=hook(current=>({current}),init=>[init(),()=>{}],fn=>effect=fn,viewport,
+      {getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)});
+    props.ref.current={style:{},offsetWidth:35,offsetHeight:100,setPointerCapture(){},
+      getBoundingClientRect(){return {left:parseFloat(this.style.left??765),top:parseFloat(this.style.top??200)};}};
+    effect();
+    return props;
+  }
+  const props=mount();
+  const event={currentTarget:props.ref.current,isPrimary:true,button:0,pointerId:1,clientX:780,clientY:220};
+  props.onPointerDown(event);
+  props.onPointerMove({...event,clientX:315,clientY:420});
+  props.onPointerUp(event);
+  let blocked=false;
+  props.onClickCapture({detail:1,stopPropagation(){blocked=true;}});
+  assert.ok(blocked);
+  const restored=mount().ref.current.style;
+  assert.equal(restored.left,'300px');
+  assert.equal(restored.top,'400px');
+  viewport.innerWidth=240;
+  viewport.resize();
+  assert.equal(restored.left,'205px');
+  props.onPointerDown(event);
+  props.onPointerMove({...event,clientX:781});
+  props.onPointerUp(event);
+  props.onClickCapture({detail:1,stopPropagation:()=>assert.fail()});
+  viewport.innerWidth=800;
+  for(const [x,y,left,top] of [[24,200,0,200],[750,200,765,200],[300,15,300,0],
+    [300,490,300,500],[12,5,12,0],[25,200,25,200],[755,200,765,200]]){
+    const moon=mount(),currentTarget=moon.ref.current;
+    const rect=currentTarget.getBoundingClientRect();
+    moon.onPointerDown({...event,currentTarget,clientX:rect.left,clientY:rect.top});
+    moon.onPointerMove({...event,clientX:x,clientY:y});
+    moon.onPointerUp(event);
+    assert.equal(currentTarget.style.left,left+'px');
+    assert.equal(currentTarget.style.top,top+'px');
+  }
+  const docked=mount().ref.current.style;
+  viewport.innerWidth=1000;
+  viewport.resize();
+  assert.equal(docked.left,'965px');
+  console.log('PASS: moon drag, click, restore, resize and local mock retry');
+}
+
+{
+  const src=read('panel.js');
+  const h=(tag,props,...children)=>({tag,props,children});
+  const render=new Function('h','useState','useEffect','useRef','document',
+    src.slice(src.indexOf('  function lineSize'),src.indexOf('  function DebugPage'))+
+    'return {BubbleSample,lineSize}');
+  const {BubbleSample,lineSize}=render(h,v=>[v],()=>{},()=>({}),{});
+  assert.equal(lineSize('12345...'),'short');
+  assert.equal(lineSize('123456\n7'),'medium');
+  assert.equal(lineSize('1234567890123456'),'long');
+  for(const dark of [false,true]){
+    const tree=BubbleSample({dark,path:dark?'M0 0':null,value:'123456\n7',width:240,flow:dark,guides:true});
+    const [svg,area]=tree.children[1].children[0].children;
+    assert.equal(svg.children[0].tag,dark?'path':'rect');
+    assert.equal(area.props.className,'dshwv-text');
+    const row=area.children[0];
+    assert.equal(row.props['data-eminence-line'],'medium');
+    assert.equal(row.props['data-eminence-rice'],dark?'true':undefined);
+    assert.equal(row.children[1].tag,'br');
+  }
+  console.log('PASS: bubble themes, fallback, manual breaks and size tiers');
 }
