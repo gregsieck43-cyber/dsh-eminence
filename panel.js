@@ -384,6 +384,7 @@ window.__ModuleLoader__.load({id:'dsh-eminence',factory(require){
           h('button',{type:'submit',disabled:pending||!text.trim()},pending?'发送中…':'发送'))));
   }
 
+  /* APPEARANCE */
   function Panel({t,ctx}){
     const moonProps=useMoonPosition();
     const [debug,setDebug]=useState(false);
@@ -516,6 +517,7 @@ window.__ModuleLoader__.load({id:'dsh-eminence',factory(require){
           h('input',{hidden:true,type:'file',accept:'.json,application/json',ref:fileInput,onChange:upload}),
           row('backup',btn(t('download'),download),btn(t('upload'),()=>fileInput.current.click())),
           notice&&h('small',{role:'status'},notice)),
+        h(Appearance,{t}),
         h('details',null,h('summary',null,t('effects')),
           h('label',null,h('input',{type:'checkbox',checked:intro,onChange:()=>{
             try{localStorage.setItem(introKey,intro?'off':'on');setIntro(!intro);}catch{warn('error');}
@@ -544,17 +546,7 @@ window.__ModuleLoader__.load({id:'dsh-eminence',factory(require){
   /* BLOOD MOON */
   Object.assign(zh,{intro:'启动时播放魔力回路',effects:'背景特效',homeWhale:'显示 DSH 首页像素鲸鱼',moonHint:'关闭后，点击深色首页空白处可触发红月。'});
   Object.assign(en,{intro:'Play magic circuits on startup',effects:'Background effects',homeWhale:'Show the DSH home pixel whale',moonHint:'When off, click empty space on the dark home screen to show the red moon.'});
-  return {inject:['slots','locale','remote','remote.commands','remote.session','remote.models'],apply(ctx){
-    ctx.effect(()=>{
-      restoreWhale();
-      const style=document.createElement('style');
-      style.textContent=/* WALLPAPER */;
-      document.head.append(style);
-      return ()=>{style.remove();document.body.removeAttribute('data-eminence-whale');};
-    });
-    ctx.effect(installBloodMoon);
-    ctx.effect(installIntro);
-    ctx.effect(()=>{
+    function installFish(){
       const widget='.dshwv-root';
       // Match stock phrases from both legacy bubbles and the modular random renderer.
       let firstDraw=true;
@@ -677,8 +669,9 @@ window.__ModuleLoader__.load({id:'dsh-eminence',factory(require){
       updateTitle();
       observer.observe(document.body,{childList:true,subtree:true,characterData:true,attributeFilter:['src']});
       return ()=>{observer.disconnect();for(const [node,title] of original)restore(node,title);};
-    });
-    ctx.effect(()=>{
+    }
+    /* SLIDER SILK */
+    function installLevels(){
       // The slider releases its seat attribute when the picker closes.
       // Keep tracking the host button even before the first menu open.
       const button='button[aria-haspopup="menu"]';
@@ -725,7 +718,18 @@ window.__ModuleLoader__.load({id:'dsh-eminence',factory(require){
         observer.disconnect();
         document.querySelectorAll('[data-eminence-effort]').forEach(el=>el.removeAttribute('data-eminence-effort'));
         document.querySelectorAll('['+marker+']').forEach(el=>el.removeAttribute(marker));};
+    }
+  return {inject:['slots','locale','remote','remote.commands','remote.session','remote.models'],apply(ctx){
+    ctx.effect(()=>{
+      restoreWhale();
+      const style=document.createElement('style');
+      style.textContent=skins.base;
+      document.head.append(style);
+      return ()=>{style.remove();document.body.removeAttribute('data-eminence-whale');};
     });
+    ctx.effect(installBloodMoon);
+    ctx.effect(installIntro);
+    ctx.effect(installAppearance);
     function Moon({size=24}){
       return h('svg',{className:'eminence-moon',width:size,height:size,viewBox:'0 0 32 32','aria-hidden':true,fill:'currentColor'},
         h('path',{d:'M21 2.8A14 14 0 1 0 29.5 21A12 12 0 0 1 21 2.8Z'}),

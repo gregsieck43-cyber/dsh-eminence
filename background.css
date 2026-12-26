@@ -4,10 +4,12 @@ html body{background:transparent;--dsw-alias-bg-base:rgb(230 244 255 / 12%) !imp
 body[data-ds-dark-theme]{--dsw-alias-bg-base:rgb(17 12 20 / 15%) !important}
 body::before{
  content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;
- background:url(data:image/webp;base64,@light) center 32% / cover no-repeat;
+ --eminence-light:url(data:image/webp;base64,@light);
+ --eminence-dark:url(data:image/webp;base64,@dark);
+ background:var(--eminence-light) center 32% / cover no-repeat;
  opacity:.46;
 }
-body[data-ds-dark-theme]::before{background-image:url(data:image/webp;base64,@dark);opacity:.40}
+body[data-ds-dark-theme]::before{background-image:var(--eminence-dark);opacity:.40}
 html[data-windows-titlebar] :has(> [class*="_sidebarCol"]){background:var(--dsw-alias-bg-base) !important}
 html[data-windows-titlebar] :has(> [class*="_sidebarCol"])::before{background:transparent !important}
 

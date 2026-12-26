@@ -6,13 +6,13 @@ body .ces-slider-root {
   --magic-rail:#e9effb;
   --magic-node:#4747ac;
   --magic-glow:#649aff55;
-  --magic-lines:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='28' viewBox='0 0 180 28'%3E%3Cg fill='none' stroke='white' stroke-width='1'%3E%3Cpath d='M0 14H34L42 6H77L85 14H112L120 22H153L161 14H180M0 10H28L35 3H57M0 18H20L27 25H47M180 10H155L148 3H111M180 18H165L158 25H143M53 6L64 17H87L95 25H112M36 14L42 20H55M102 14L108 8H132L138 14H147'/%3E%3Ccircle cx='59' cy='3' r='1.8'/%3E%3Ccircle cx='109' cy='3' r='1.8'/%3E%3Ccircle cx='57' cy='20' r='1.8'/%3E%3C/g%3E%3Cpath fill='white' d='M12 11L15 14L12 17L9 14ZM96 11L99 14L96 17L93 14ZM147 12L149 14L147 16L145 14ZM47 23H51V27H47ZM112 23H116V27H112Z'/%3E%3C/svg%3E");
+  --magic-lines:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='28' viewBox='0 0 180 28'%3E%3Cg fill='none' stroke='white' stroke-width='1'%3E%3Cpath d='M0 14H34L42 6H77L85 14H112L120 22H153L161 14H180M0 10H28L35 3H57M0 18H20L27 25H47M180 10H155L148 3H111M180 18H165L158 25H143M53 6L64 17H87L95 25H112M36 14L42 20H55M102 14L108 8H132L138 14H147'/%3E%3C/g%3E%3C/svg%3E");
 }
 body[data-ds-dark-theme] .ces-slider-root {
   --magic-start:#ffa69b;
   --magic-mid:#ef4056;
   --magic-end:#8d0629;
-  --magic-rail:#331c29;
+  --magic-rail:#210b12;
   --magic-node:#ff8999;
   --magic-glow:#ff234952;
 }
@@ -20,7 +20,6 @@ body .ces-slider-root .ces-track {
   background:var(--magic-rail);
   box-shadow:inset 0 0 0 1px var(--magic-glow),0 0 10px var(--magic-glow) !important;
 }
-body .ces-slider-root .ces-track::before,
 body .ces-slider-root .ces-fill::before,
 body .ces-slider-root .ces-fill::after {
   content:"";position:absolute;inset:0;pointer-events:none;border-radius:999px;
@@ -32,27 +31,13 @@ body .ces-slider-root .ces-fill {
   background:linear-gradient(90deg,var(--magic-start),var(--magic-mid) 52%,var(--magic-end)) !important;
   box-shadow:inset 0 1px 3px #ffffff70,inset 0 -2px 4px #19093333;
 }
-body .ces-slider-root .ces-fill::before {background:white;opacity:.59}
-body .ces-slider-root .ces-fill::after {
-  background:linear-gradient(105deg,transparent 33%,white 50%,transparent 58%) 0 0/240px 100%;
-  opacity:1;animation:eminence-current 1.8s linear infinite;
-}
-@keyframes eminence-current {to{background-position:240px 0}}
-@media(prefers-reduced-motion:reduce){body .ces-slider-root .ces-fill::after{animation:none}}
-body .ces-slider-root :is(.ces-stars,.ces-energy,.ces-burst-plane){display:none}
-body .ces-slider-root .ces-tick {
-  width:6px;height:6px;margin:-3px;border-radius:1px;rotate:45deg;background:var(--magic-node);
-  box-shadow:0 0 0 2px var(--magic-rail);
-}
-body .ces-slider-root .ces-tick[data-on='1']{background:white;box-shadow:0 0 0 2px var(--magic-mid)}
-body .ces-slider-root .ces-knob {
-  background:radial-gradient(circle,#fff 0 43%,var(--magic-end) 46% 54%,white 57% 65%,var(--magic-mid) 68%);
-  box-shadow:0 0 0 1px var(--magic-node),0 0 12px var(--magic-glow);
-}
-body .ces-slider-root .ces-knob::after {
-  content:"";position:absolute;inset:31%;rotate:45deg;background:linear-gradient(135deg,var(--magic-mid),var(--magic-end));
-  box-shadow:inset 0 0 0 1px #fff6;
-}
+body .ces-slider-root :is(.ces-tick,.ces-stars,.ces-energy,.ces-burst-plane){display:none!important}
+body .ces-slider-root .ces-fill::after{display:none}
+body .ces-slider-root .ces-knob::after{content:"";position:absolute;inset:31%;rotate:45deg}
+body .ces-slider-root canvas[data-eminence-silk]{position:absolute;inset:0;width:100%;height:100%;border-radius:999px;pointer-events:none;z-index:2}
+body .ces-slider-root .ces-fill::before{background:var(--thread);opacity:.46}
+body .ces-slider-root .ces-knob{background:radial-gradient(circle,var(--magic-end) 43%,var(--thread) 46% 51%,var(--magic-end) 55% 64%,var(--halo) 68%);box-shadow:0 0 6px var(--halo)}
+body .ces-slider-root .ces-knob::after{background:linear-gradient(135deg,var(--thread),var(--magic-start));box-shadow:0 0 5px var(--halo)}
 
 /* The slider sets inline colors, including during drag previews. */
 body[data-ds-dark-theme] [data-eminence-level] {

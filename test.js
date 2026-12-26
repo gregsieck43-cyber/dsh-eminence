@@ -30,10 +30,10 @@ assert.doesNotMatch(await tool.execute({view:'now'}),/伽马|伊普西龙|暂无
 assert.match(await tool.execute({view:'birthdays'}),/1\/10 暗影/);
 const pkg=JSON.parse(read('package.json'));
 assert.equal(pkg.name,'dsh-eminence');
-assert.equal(pkg.version,'0.1.0');
+assert.equal(pkg.version,'0.1.1');
 assert.equal(read('VERSION').trim(),pkg.version);
-assert.match(read('README.md'),/\[0\.1\.0\]\(VERSION\)/);
-assert.match(read('CHANGELOG.md'),/## \[0\.1\.0\]/);
+assert.match(read('README.md'),/\[0\.1\.1\]\(VERSION\)/);
+assert.match(read('CHANGELOG.md'),/## \[0\.1\.1\]/);
 assert.match(read('client.js'),/欢迎来到暗影庭院/);
 assert.match(read('client.js'),/ces-slider-root/);
 assert.match(read('client.js'),/庭院经费/);
@@ -613,4 +613,69 @@ function chatWindow(initial){
     assert.equal(row.children[1].tag,'br');
   }
   console.log('PASS: bubble themes, fallback, manual breaks and size tiers');
+}
+
+{
+  const window=new EventTarget(),store=new Map(),styles=[],attrs=new Map([['data-ds-dark-theme','']]);
+  const document={
+    head:{append:s=>styles.push(s)},
+    createElement:()=>({remove(){this.removed=true;}}),
+    body:{setAttribute:(k,v)=>attrs.set(k,v),removeAttribute:k=>attrs.delete(k)}
+  };
+  const active=new Set();
+  const start=name=>()=>{active.add(name);return ()=>active.delete(name);};
+  const install=Function('window','document','localStorage','installFish','installSilk','installLevels','zh','en',
+    read('appearance.js').replace('/* WALLPAPER */','{classic:"classic",silk:"silk",fish:"fish"}')+';return installAppearance'
+  )(window,document,{getItem:k=>store.get(k)},start('fish'),start('silk'),start('levels'),{},{});
+  function change(id,mode,image){
+    const key='dsh-eminence.look.v1.'+id;
+    store.set(key,JSON.stringify({mode,image}));
+    window.dispatchEvent(new Event(key));
+  }
+  const dispose=install();
+  assert.equal(attrs.get('data-eminence-fish'),'auto');
+  assert(active.has('silk'));
+  change('fish','slime');
+  assert.equal(attrs.get('data-eminence-fish'),'slime');
+  assert(attrs.has('data-ds-dark-theme'));
+  change('fish','stock');
+  assert(!active.has('fish'));
+  assert.equal(styles[2].textContent,'');
+  change('effort','classic');
+  assert(!active.has('silk')&&active.has('levels'));
+  assert.equal(styles[1].textContent,'classic');
+  const image='data:image/webp;base64,YWJj';
+  change('effort','custom',image);
+  change('wallpaper','custom',image);
+  assert(!active.size);
+  dispose();
+  assert(styles.every(s=>s.removed));
+  const cleanup=install();
+  assert(styles[3].textContent.includes(image)&&styles[4].textContent.includes(image));
+  change('effort','custom','url(bad)');
+  assert(active.has('silk'));
+  cleanup();
+  assert(!active.size);
+  console.log('PASS: appearance defaults, fixed slime, stock, classic, image restore and effect cleanup');
+}
+
+// Exercise the bundled effect in its real lexical scope, through overlay registration.
+{
+  let plugin,overlay,cleanup;
+  const window=new EventTarget();
+  window.__ModuleLoader__={load:({factory})=>{plugin=factory(()=>({}));}};
+  const body={nodeType:1,querySelectorAll:()=>[],closest:()=>null,matches:()=>false,
+    setAttribute(){},removeAttribute(){}};
+  const document={body,querySelectorAll:()=>[],head:{append(){}},createElement:()=>({remove(){}})};
+  class Observer{observe(){} disconnect(){}}
+  new Function('window','document','localStorage','MutationObserver','matchMedia',read('client.js'))(
+    window,document,{getItem:()=>null},Observer,()=>({matches:false}));
+  plugin.apply({
+    effect(fn){if(fn.name==='installAppearance')cleanup=fn();},
+    locale:{bind:()=>k=>k},
+    slots:{inject:(key,fn)=>fn(),register:({name})=>{if(name==='shell.overlay')overlay=true;}}
+  });
+  assert(overlay);
+  cleanup();
+  console.log('PASS: bundled appearance starts, registers overlay and unloads');
 }

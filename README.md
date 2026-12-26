@@ -1,6 +1,6 @@
 # 影实（《想要成为影之实力者》）主题插件
 
-**版本:** [0.1.0](VERSION) · [更新日志](CHANGELOG.md)
+**版本:** [0.1.1](VERSION) · [更新日志](CHANGELOG.md)
 
 <p align="center">
   <img src="icon.svg" alt="影实月签" width="64">
@@ -35,7 +35,7 @@ dsh plugin --profile desktop add github:minger-hsxz/dsh-eminence
 已经发布到 npm。刚发出去时，npm 搜索和部分插件目录可能还查不到，需要等一段时间。按包名直接安装不受影响：
 
 ```text
-dsh plugin --profile desktop add dsh-eminence@0.1.0
+dsh plugin --profile desktop add dsh-eminence@0.1.1
 ```
 
 仓库根目录已经带有构建好的 `client.js`，安装时不用再跑构建。
@@ -66,7 +66,7 @@ dsh plugin --profile desktop remove dsh-eminence
 
 ### 聊天背景
 
-- 浅色主题用 `bg-light-v3.webp`，深色主题用 `bg-dark-v3.webp`。图已经写进 `client.js`，安装后不用再放素材。
+- 浅色主题用 `bg-light-v3.webp`，深色主题用 `bg-dark-v3.webp`。图已经写进 `client.js`，安装后不用再放素材。默认跟随系统明暗；也可以在「影实 → 外观自定义」里固定浅色、深色、关掉图片，或换成自己的图。
 - 打开界面时播放约三秒的魔力回路开机动画。浅色偏蓝，深色偏红，中央显示「潜伏于影」和「欢迎来到暗影庭院」。点击或按键可跳过。可在「影实 → 背景特效」里关掉「启动时播放魔力回路」。系统开了「减少动态效果」时不会播放。
 - 侧栏字标换成月牙 SVG 和「影之实力者」。首页标题浅色显示「潜伏于影」，深色显示「狩猎阴影」。这些图标是手写 SVG。
 - 浅色界面沿用偏蓝的强调色。深色界面把输入区、链接和侧栏强调色改成偏红，和魔人化背景对齐。
@@ -106,11 +106,23 @@ dsh plugin --profile desktop remove dsh-eminence
 
 ### 余额挂件联动
 
-安装并启用 [小鲸鱼余额挂件](https://github.com/MeteorNOX/DeepSeek-Balance-Whale-Widget)（包名 `dsh-whale-widget`）后，选择默认角色「小鲸鱼」，浅色显示史莱姆装，深色显示魔人化。经典气泡和挂件菜单跟随配色；默认标题「DeepSeek 余额」会显示成「庭院经费」。默认角色的部分经典气泡会换成影实台词，金额那一行用较短的句子。手动选择自定义角色会退出联动。影实不写入挂件配置，也不访问余额接口。点击命中仍由原挂件按默认角色轮廓计算，发梢等边缘可能有偏差。
+安装并启用 [小鲸鱼余额挂件](https://github.com/MeteorNOX/DeepSeek-Balance-Whale-Widget)（包名 `dsh-whale-widget`）后，选择默认角色「小鲸鱼」，浅色显示史莱姆装，深色显示魔人化。经典气泡和挂件菜单跟随配色；默认标题「DeepSeek 余额」会显示成「庭院经费」。默认角色的部分经典气泡会换成影实台词，金额那一行用较短的句子。手动选择自定义角色会退出联动。影实不写入挂件配置，也不访问余额接口。点击命中仍由原挂件按默认角色轮廓计算，发梢等边缘可能有偏差。也可以在「影实 → 外观自定义」里固定史莱姆装、魔人化，或改回原挂件。
 
 ### 推理等级滑条联动
 
-安装并启用 [推理等级滑条](https://github.com/Microqian2th/dsh-codex-effort-slider)（包名 `dsh-codex-effort-slider`）后，模型菜单里的滑条会换成魔力回路外观。浅色是蓝紫回路，深色是红金回路。拖动手感和档位仍由原插件处理。
+安装并启用 [推理等级滑条](https://github.com/Microqian2th/dsh-codex-effort-slider)（包名 `dsh-codex-effort-slider`）后，模型菜单里的滑条默认换成新版魔力丝线。这套外观来自网友建议。档位越高，丝线越密，颜色也更深；浅色偏蓝紫，深色偏红。拖动手感和档位仍由原插件处理。系统开了「减少动态效果」时，丝线停在当前档位的颜色，不再流动。
+
+旧版魔力回路、原插件外观和自定义图片，见下面「外观自定义」。
+
+### 外观自定义
+
+打开「影实」面板里的「外观自定义」，可以分别改背景、推理条和余额挂件。选择记在本机浏览器里。之后新增的外观选项也会放在这一栏。
+
+- **背景**：默认跟随系统明暗。也可以固定浅色、深色、不显示图片，或上传自己的图片。
+- **推理条**：默认用新版魔力丝线。可以切回旧版魔力回路，也可以改回原插件外观，或换成自己的横向图片。要看到推理条，需要同时启用推理等级滑条。
+- **余额挂件**：默认跟随系统明暗。也可以固定史莱姆装、魔人化，或改回原挂件。要看到换装，需要同时启用小鲸鱼余额挂件，并选择默认角色。
+
+上传的图片会压成 WebP，只保存在当前浏览器。背景图按页面大小缩放，推理条建议用横向长图。存储空间不够，或文件不是 PNG、JPEG、WebP 时，当前选择保持不变。
 
 ## 换设备与备份
 
@@ -126,9 +138,10 @@ dsh plugin --profile desktop remove dsh-eminence
 
 ## 数据放在哪
 
-- 自建角色、Prompt、自定义生日、聊天记录保存在当前浏览器的本地存储里。清除站点数据后会消失。
+- 自建角色、Prompt、自定义生日、聊天记录、外观选择和上传的图片，都保存在当前浏览器的本地存储里。清除站点数据后会消失。
 - 发给模型的内容包括通用规则、该角色卡和自定义设定、当天适用的生日提示、当前作息、该角色最近 12 轮对话，以及主动开启的参考资料。
 - 「在 DSH 中打开」会把角色设定和完整对话写入新的 DSH 会话。之后在 DSH 里继续说的话，不会自动写回插件窗口。
+- 数据迁移会备份提醒和特效开关，不包含「外观自定义」里的选择和上传图片。换设备后，这些外观需要重新选。
 
 ## 目录
 
@@ -138,7 +151,8 @@ dsh plugin --profile desktop remove dsh-eminence
 | `client.js` | 浏览器侧界面，由 `build.js` 生成 |
 | `core.js` / `panel.js` / `chat.js` / `migration.js` | 作息、面板、对话和数据迁移源码 |
 | `background.css` / `intro.js` / `blood-moon.js` | 聊天背景、开机动画、字标样式和深色红月 |
-| `circuit-slider.css` / `whale-skin.css` | 推理等级滑条和余额挂件的联动皮肤 |
+| `appearance.js` / `slider-silk.js` | 外观自定义，以及新版推理条的魔力丝线 |
+| `circuit-slider.css` / `classic-slider.css` / `whale-skin.css` | 新版丝线、旧版回路和余额挂件的联动皮肤 |
 | `bg-light-v3.webp` / `bg-dark-v3.webp` | 浅色、深色聊天背景原图 |
 | `whale-slime.webp` / `whale-demon.webp` | 余额挂件浅色、深色换装原图 |
 | `icon.svg` | 月签和插件列表用的 SVG 图标 |

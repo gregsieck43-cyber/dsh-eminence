@@ -2,7 +2,7 @@
 body .dshwv-root .dshwv-body > img.dshwv-img:is([src="/dsh-whale/image.png"],[src^="/dsh-whale/image.png?"]) {
   content:url(data:image/webp;base64,@slime);
 }
-body[data-ds-dark-theme] .dshwv-root .dshwv-body > img.dshwv-img:is([src="/dsh-whale/image.png"],[src^="/dsh-whale/image.png?"]) {
+body:is([data-ds-dark-theme]:not([data-eminence-fish="slime"]),[data-eminence-fish="demon"]) .dshwv-root .dshwv-body > img.dshwv-img:is([src="/dsh-whale/image.png"],[src^="/dsh-whale/image.png?"]) {
   content:url(data:image/webp;base64,@demon);
 }
 body:has(.dshwv-root img.dshwv-img:is([src="/dsh-whale/image.png"],[src^="/dsh-whale/image.png?"])) {
@@ -12,7 +12,7 @@ body:has(.dshwv-root img.dshwv-img:is([src="/dsh-whale/image.png"],[src^="/dsh-w
   --fish-soft:#e5eeff;
   --fish-action:#385cac;
 }
-body[data-ds-dark-theme]:has(.dshwv-root img.dshwv-img:is([src="/dsh-whale/image.png"],[src^="/dsh-whale/image.png?"])) {
+body:is([data-ds-dark-theme]:not([data-eminence-fish="slime"]),[data-eminence-fish="demon"]):has(.dshwv-root img.dshwv-img:is([src="/dsh-whale/image.png"],[src^="/dsh-whale/image.png?"])) {
   --fish-paper:#30202c;
   --fish-ink:#ffdae2;
   --fish-line:#d56381;

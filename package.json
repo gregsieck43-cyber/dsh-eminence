@@ -1,6 +1,6 @@
 {
   "name": "dsh-eminence",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "DeepSeek Harness 的影实主题插件（《想要成为影之实力者！》 / 陰の実力者になりたくて！ / The Eminence in Shadow）。提供开机动画、明暗主题适配、个人房间作息、生日提醒、全年龄单人对话，以及明暗两套聊天背景。",
   "type": "module",
   "main": "index.js",
