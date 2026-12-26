@@ -114,6 +114,14 @@ dsh plugin --profile desktop remove dsh-eminence
 
 旧版魔力回路、原插件外观和自定义图片，见下面「外观自定义」。
 
+#### 魔力回路 · 超频
+
+在「影实 → 外观自定义 → 推理条」选择「魔力回路 · 超频」。Low 时旋钮微亮，Medium 起电流沿线路移动，High 和 Max 逐档提速。拖动时旋钮会在刻度附近吸附，抵达 Max 时边缘的回路分叉闪亮一次。开启系统「减少动态效果」后保留静态外观。
+
+![深色与浅色下的魔力回路 · 超频，Max 一行展示抵达瞬间](docs/overdrive.png)
+
+在源码目录打开[交互预览](preview-overdrive.html)，可试拖、用方向键换档或点击「演示 High → Max」。预览不会修改 DSH 设置。
+
 ### 外观自定义
 
 打开「影实」面板里的「外观自定义」，可以分别改背景、推理条和余额挂件。选择记在本机浏览器里。之后新增的外观选项也会放在这一栏。
@@ -153,6 +161,7 @@ dsh plugin --profile desktop remove dsh-eminence
 | `background.css` / `intro.js` / `blood-moon.js` | 聊天背景、开机动画、字标样式和深色红月 |
 | `appearance.js` / `slider-silk.js` | 外观自定义，以及新版推理条的魔力丝线 |
 | `circuit-slider.css` / `classic-slider.css` / `whale-skin.css` | 新版丝线、旧版回路和余额挂件的联动皮肤 |
+| `circuit-flow.js` / `overdrive-slider.css` | 魔力回路 · 超频的分档吸附、电流与落位动效 |
 | `bg-light-v3.webp` / `bg-dark-v3.webp` | 浅色、深色聊天背景原图 |
 | `whale-slime.webp` / `whale-demon.webp` | 余额挂件浅色、深色换装原图 |
 | `icon.svg` | 月签和插件列表用的 SVG 图标 |

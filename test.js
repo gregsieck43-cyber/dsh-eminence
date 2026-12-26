@@ -500,6 +500,175 @@ function chatWindow(initial){
   console.log('PASS: explicit recovery after deletion, concurrent recreation and quota retries');
 }
 
+// Exercise the same animation that ships in client.js, at a fixed frame rate.
+{
+  const css=read('overdrive-slider.css'),source=read('circuit-flow.js');
+  assert(read('client.js').replaceAll('\r\n','\n').includes(source.replaceAll('\r\n','\n')));
+  assert.match(css,/@media \(prefers-reduced-motion:no-preference\)/);
+  assert.match(css,/\.ces-track:active \.ces-knob/);
+  for(const [rule] of css.matchAll(/\.ces-knob\b[^{]*\{[^}]*\}/g)){
+    assert.doesNotMatch(rule,/\bscale\s*[:(]|transition:\s*scale/);
+  }
+  assert.match(css,/\.ces-knob-motion\s*\{\s*translate:[^;]*--eminence-pull/);
+  assert.match(css,/\.ces-visuals\s*\{\s*clip-path:[^;]*--ces-fill-edge[^;]*--eminence-pull/);
+  let resize,visibility,frame,changed,level='Max',reduced=false,dark=true;
+  let cancelled=0,removed=0,brightest=0,sparks=0,power;
+  const flashes=[],strokes=new Set(),visited=new Set();
+  const ctx={setTransform(){},clearRect(){},beginPath(){},
+    createRadialGradient(){assert.fail('moving dots on the circuit');},
+    createLinearGradient:()=>({addColorStop(){}}),
+    stroke(){strokes.add(this.strokeStyle);brightest=Math.max(brightest,this.globalAlpha);},
+    moveTo(x,y){
+      assert(x>=0&&x<=this.width&&y>=0&&y<=28);
+      // Every point follows an existing wire, including the repeated tile.
+      const u=x%180;
+      const i=circuitLines.findIndex(line=>u>=line[0][0]&&u<=line.at(-1)[0]&&Math.abs(circuitPoint(line,u)[1]-y)<1e-6);
+      assert(i>=0,'pulse left the circuit');
+      visited.add(i);
+    },
+    lineTo(x,y){this.moveTo(x,y);}};
+  let turns=0,lit=false,dust=0,peak=0;
+  const weights=new Set(),tipColors=new Set(),dustColors=new Set();
+  function withinFlash(x,y){
+    assert(x>=2&&x<=94&&y>=2&&y<=54,'flash clipped by canvas');
+  }
+  const tip={...ctx,
+    clearRect(){lit=false;peak=0;},
+    moveTo(x,y){withinFlash(x,y);this.previous=null;this.last=[x,y];},
+    lineTo(x,y){
+      withinFlash(x,y);
+      const dx=x-this.last[0],dy=y-this.last[1];
+      if(this.previous&&Math.abs(this.previous[0]*dy-this.previous[1]*dx)>.01)turns++;
+      this.previous=[dx,dy];this.last=[x,y];
+    },
+    arc(x,y,r){withinFlash(x-r,y-r);withinFlash(x+r,y+r);assert(r>0&&r<1.5);},
+    fill(){dustColors.add(this.fillStyle);dust++;lit=true;peak=Math.max(peak,this.globalAlpha);},
+    stroke(){tipColors.add(this.strokeStyle);sparks++;lit=true;weights.add(this.lineWidth);peak=Math.max(peak,this.globalAlpha);}};
+  const makeCanvas=brush=>({clientWidth:0,clientHeight:0,getContext:()=>brush,
+    setAttribute(k,v){assert.equal(k,'aria-hidden');assert.equal(v,'true');},remove(){removed++;}});
+  const canvas=makeCanvas(ctx),burst=makeCanvas(tip),canvases=[canvas,burst];
+  const impacts=[],motion={style:{transform:'translateX(100%)'}};
+  let shift=0,steps=4;
+  const knob={append(el){assert.equal(el,burst);},animate(keys,options){
+    for(const key of keys)assert.match(key.transform,/^translateX\((?:0|-?1px)\)$/);
+    assert.equal(keys[0].transform,'translateX(0)');
+    assert.equal(keys.at(-1).transform,'translateX(0)');
+    assert(keys.every(k=>k.transform==='translateX(0)'||k.transform===keys[1].transform));
+    impacts.push(keys[1].transform);flashes.push(options.duration);return {cancel(){cancelled++;}};
+  }};
+  const visuals={append(el){assert.equal(el,canvas);}};
+  const labels=['off','low','medium','high','max'];
+  const track={isConnected:true,querySelector:s=>({'.ces-knob':knob,'.ces-visuals':visuals,'.ces-knob-motion':motion})[s],
+    style:{setProperty(k,v){assert.equal(k,'--eminence-pull');shift=Number(v);},removeProperty(){shift=0;}},
+    setAttribute(k,v){assert.equal(k,'data-eminence-power');power=Number(v);},
+    removeAttribute(){power=null;},getAttribute:k=>({
+      'aria-valuetext':level,'aria-valuemax':String(steps),'aria-valuenow':String(labels.indexOf(level?.toLowerCase()))
+    })[k]};
+  const document={body:{hasAttribute:()=>dark},createElement:()=>canvases.shift(),
+    addEventListener(_,fn){visibility=fn;},removeEventListener(_,fn){assert.equal(fn,visibility);visibility=null;}};
+  class Observer{constructor(fn){resize=fn;}observe(el){assert.equal(el,canvas);}disconnect(){resize=null;}}
+  class LevelObserver{
+    constructor(fn){changed=fn;}
+    observe(el,options){
+      assert(el===track||el===motion);
+      assert(options.attributeFilter.includes(el===track?'aria-valuetext':'style'));
+    }
+    disconnect(){changed=null;}
+  }
+  const {circuitLines,circuitPoint,installCircuitFlow}=new Function('document','window','ResizeObserver',
+    'requestAnimationFrame','cancelAnimationFrame','MutationObserver','matchMedia',
+    source+'\nreturn {circuitLines,circuitPoint,installCircuitFlow};')(
+    document,{devicePixelRatio:1.5},Observer,fn=>frame=fn,()=>{frame=null;},LevelObserver,
+    ()=>({get matches(){return reduced;}}));
+
+  // Check both directions of the SVG paths so a mask edit cannot silently
+  // leave the luminous pulses travelling on the old wires.
+  const svg=css.match(/%3Cpath d='([^']+)'/)[1].split('M').slice(1);
+  assert.equal(svg.length,circuitLines.length);
+  for(const [i,line] of circuitLines.entries()){
+    const data=points=>points.map(([x,y],j)=>j&&points[j-1][1]===y?'H'+x:(j?'L':'')+x+' '+y).join('');
+    assert([data(line),data([...line].reverse())].includes(svg[i]));
+    for(const p of line)assert.deepEqual(circuitPoint(line,p[0]),p);
+  }
+  const dispose=installCircuitFlow(track);
+  const move=pct=>{motion.style.transform='translateX('+pct*100+'%)';changed();return pct+shift;};
+  const select=(value,arrive=true)=>{
+    level=value;changed();
+    if(arrive&&value&&value!=='Auto')move(labels.indexOf(value.toLowerCase())/steps);
+  };
+  const layout=width=>{canvas.clientWidth=ctx.width=width;canvas.clientHeight=width?28:0;resize();};
+  const run=(start,ms)=>{brightest=0;for(let t=start;t<start+ms;t+=17)frame(t);return brightest;};
+  layout(216);run(0,500);assert.equal(sparks,0);
+  select(null);select('Max');run(500,600);assert.equal(sparks,0);
+  select('Max');select('Off',false);steps=100;select('Auto');layout(0);assert.equal(power,0);assert(!frame);
+  assert.equal(move(.31),.31);
+  steps=4;
+  assert.deepEqual(flashes,[]);
+  select('Low');select('Low');assert.equal(power,1);assert(!frame);
+  // Resist departure, pass the midpoint without changing the selection
+  // boundary, then pull into the next notch. Preview can precede motion.
+  assert(move(.3125)<.29);
+  assert.equal(move(.375),.375);
+  select('Medium',false);layout(216);assert.equal(power,2);assert.equal(canvas.width,324);
+  assert.equal(flashes.length,1);
+  assert(move(.4375)>.46);
+  assert.equal(move(.5),.5);assert.equal(flashes.length,2);
+  assert.match(impacts[0],/translateX\(-/);assert.match(impacts[1],/translateX\([1-9]/);
+  const medium=run(1100,800);
+  select('High');assert.equal(power,3);
+  const high=run(1900,1300);
+  assert.equal(sparks,0);assert.deepEqual(flashes,[180,180,180]);
+  select('Max',false);move(.84);frame(3199);
+  assert.equal(sparks,0);assert.equal(flashes.length,3);
+  select('MAX');assert.equal(power,4);assert.equal(flashes.length,4);
+  visited.clear();frame(3200);frame(3217);
+  const early=peak;
+  run(3234,68);const full=peak;
+  run(3302,102);assert(dust>0&&sparks>0&&weights.size>4);
+  frame(3430);assert(early<full&&peak<full&&peak>0);
+  frame(3460);assert(!lit,'Max flash must clear at 260 ms');
+  assert.equal(ctx.lineCap,'butt');
+  const first=sparks,firstDust=dust,max=run(3500,1100);
+  assert(max>high&&high>medium&&medium>0);
+  assert.equal(visited.size,8);assert.equal(sparks,first);
+  // Stay at Max across several former idle intervals, including a resize.
+  run(4600,12000);select('Max');layout(320);run(16600,6000);
+  assert.equal(sparks,first,'Max flashed again without a level change');
+  assert.equal(dust,firstDust);
+  assert(turns>0&&!lit);
+  assert(strokes.has('#ff153e'));
+  assert.deepEqual(tipColors,new Set(['#ff153e','#ffb281','white']));
+  assert.deepEqual(dustColors,new Set(['#ffb281','white']));
+  tipColors.clear();dustColors.clear();
+  strokes.clear();dark=false;select('High');run(22600,250);
+  assert(strokes.has('#5034ff')&&!strokes.has('#ff153e'));
+  select('Max');run(22900,310);assert(sparks>first&&!lit);
+  assert.deepEqual(tipColors,new Set(['#5034ff','#47dcff','white']));
+  assert.deepEqual(dustColors,new Set(['#47dcff','white']));
+  const second=sparks;
+  document.hidden=true;visibility();assert(!frame);
+  document.hidden=false;visibility();assert(frame);
+  run(23300,6000);assert.equal(sparks,second);assert.equal(canvas.width,480);
+  // Reverse before arrival, then sweep a four-position track without ever
+  // moving backwards, changing the closest tick or leaving either endpoint.
+  select('High',false);move(.9);select('Max');assert.equal(flashes.length,6);
+  select('Off');assert.equal(flashes.length,7);
+  steps=3;
+  let previous=-1;
+  for(let i=0;i<=600;i++){
+    const shown=move(i/600);
+    assert(shown>previous&&shown>=0&&shown<=1);
+    assert.equal(Math.round(shown*steps),Math.round(i/600*steps));
+    if(i%100===0)assert.equal(shown,i/600);
+    previous=shown;
+  }
+  steps=4;select('High');reduced=true;layout(0);select('Max');assert(!frame);assert.equal(flashes.length,8);
+  assert.equal(move(.3),.3);
+  dispose();assert(removed===2&&!frame&&!resize&&!visibility&&!changed&&power===null);
+  assert.equal(cancelled,flashes.length);
+  console.log('PASS: graded flow, detents, directional impact, one flash per Max arrival, theme and teardown');
+}
+
 // Drive home navigation and preference changes without real timers or a browser.
 {
   let home=null,whale=false,callback,observer,click;
@@ -657,6 +826,55 @@ function chatWindow(initial){
   cleanup();
   assert(!active.size);
   console.log('PASS: appearance defaults, fixed slime, stock, classic, image restore and effect cleanup');
+}
+
+// Check the generated skin, including tracks added after the picker opens.
+{
+  let plugin,dispose,scan;
+  const window=new EventTarget(),attrs=new Map(),canvases=new Set(),styles=[];
+  window.__ModuleLoader__={load:({factory})=>{plugin=factory(()=>({}));}};
+  const key='dsh-eminence.look.v1.effort';
+  let mode='overdrive';
+  const change=value=>{
+    mode=value;
+    window.dispatchEvent(Object.assign(new Event('storage'),{key}));
+  };
+  const body={nodeType:1,querySelectorAll:()=>[],matches:()=>false,setAttribute(){},removeAttribute(){}};
+  const document={body,querySelectorAll:()=>[],head:{append:s=>styles.push(s)},
+    addEventListener(){},removeEventListener(){},
+    createElement:()=>({setAttribute(){},getContext:()=>({}),remove(){canvases.delete(this);}})};
+  const track={nodeType:1,isConnected:true,querySelectorAll:()=>[],querySelector:()=>track,
+    matches:s=>s.includes('.ces-track'),append:el=>canvases.add(el),
+    getAttribute:k=>attrs.get(k),setAttribute:(k,v)=>attrs.set(k,v),removeAttribute:k=>attrs.delete(k),
+    style:{removeProperty(){}}};
+  class Observer{
+    constructor(fn){this.fn=fn;}
+    observe(el,options){if(el===body&&options.attributeFilter?.includes('data-ces-preview'))scan=this.fn;}
+    disconnect(){}
+  }
+  new Function('window','document','localStorage','MutationObserver','matchMedia','ResizeObserver',
+    'cancelAnimationFrame',read('client.js'))(window,document,
+    {getItem:k=>k===key?JSON.stringify({mode}):null},Observer,()=>({matches:false}),Observer,()=>{});
+  plugin.apply({
+    effect(fn){if(fn.name==='installAppearance')dispose=fn();},
+    locale:{bind:()=>k=>k},
+    slots:{inject:(key,fn)=>fn(),register(){}}
+  });
+  assert(styles[1].textContent.includes('.eminence-flow'));
+  const insert=()=>scan([{target:body,addedNodes:[track],removedNodes:[]}]);
+  insert();insert();
+  assert.deepEqual([...canvases].map(c=>c.className),['eminence-flow','eminence-max-flash']);
+  track.isConnected=false;
+  scan([{target:body,addedNodes:[],removedNodes:[track]}]);
+  assert(!canvases.size&&!attrs.size);
+  track.isConnected=true;insert();
+  change('classic');
+  assert(!canvases.size&&!attrs.size&&!styles[1].textContent.includes('.eminence-flow'));
+  change('overdrive');insert();assert.equal(canvases.size,2);
+  change('stock');assert(!canvases.size&&!attrs.size);
+  change('overdrive');insert();dispose();
+  assert(!canvases.size&&!attrs.size);
+  console.log('PASS: overdrive restore, picker reopen, storage changes and teardown');
 }
 
 // Exercise the bundled effect in its real lexical scope, through overlay registration.

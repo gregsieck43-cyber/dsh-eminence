@@ -670,12 +670,18 @@ window.__ModuleLoader__.load({id:'dsh-eminence',factory(require){
       observer.observe(document.body,{childList:true,subtree:true,characterData:true,attributeFilter:['src']});
       return ()=>{observer.disconnect();for(const [node,title] of original)restore(node,title);};
     }
+    const mountOverdrive=(()=>{
+      /* CIRCUIT FLOW */
+      return installCircuitFlow;
+    })();
     /* SLIDER SILK */
-    function installLevels(){
+    function installLevels(mode){
       // The slider releases its seat attribute when the picker closes.
       // Keep tracking the host button even before the first menu open.
       const button='button[aria-haspopup="menu"]';
       const seat=button+' span, [data-ces-seat-levels]', host='[data-ces-part="host"]';
+      const selector=mode==='overdrive'?host+', .ces-track[data-ces-part="track"]':host;
+      const circuits=new Map();
       const marker='data-eminence-level';
       const levels=new Map([
         ['minimal',0],['low',0],['低',0],['medium',1],['中',1],
@@ -696,8 +702,12 @@ window.__ModuleLoader__.load({id:'dsh-eminence',factory(require){
           const value=slider.parentElement?.querySelector('span[class*="cellValue"]');
           if(value)paint(value);
         };
-        if(node.matches(host))markRow(node);
-        node.querySelectorAll(host).forEach(markRow);
+        const attach=el=>{
+          if(el.matches(host))markRow(el);
+          else if(el.isConnected&&!circuits.has(el))circuits.set(el,mountOverdrive(el));
+        };
+        if(node.matches(selector))attach(node);
+        node.querySelectorAll(selector).forEach(attach);
       }
       scan(document.body);
       const observer=new MutationObserver(records=>{
@@ -712,10 +722,12 @@ window.__ModuleLoader__.load({id:'dsh-eminence',factory(require){
           for(const node of record.removedNodes)if(node.nodeType===1&&node.matches(host))
             el.querySelector('span[class*="cellValue"]')?.removeAttribute(marker);
         }
+        for(const [el,dispose] of circuits)if(!el.isConnected){dispose();circuits.delete(el);}
       });
       observer.observe(document.body,{subtree:true,childList:true,characterData:true,attributeFilter:['data-ces-preview','data-ces-seat-levels','aria-haspopup']});
       return ()=>{
         observer.disconnect();
+        for(const dispose of circuits.values())dispose();
         document.querySelectorAll('[data-eminence-effort]').forEach(el=>el.removeAttribute('data-eminence-effort'));
         document.querySelectorAll('['+marker+']').forEach(el=>el.removeAttribute(marker));};
     }
