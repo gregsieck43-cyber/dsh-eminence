@@ -1,0 +1,62 @@
+/* Layer on the original silk palette. Only the powered part carries traces. */
+body .ces-slider-root .ces-fill::before {
+  opacity:.17;
+}
+body .ces-slider-root .ces-track[data-eminence-power="0"] .ces-fill::before {
+  opacity:0;
+}
+body .ces-slider-root .ces-tick[data-on="0"] {
+  display:block !important;
+  width:4px;
+  height:4px;
+  margin:-2px;
+  rotate:45deg;
+  border-radius:.5px;
+  background:var(--magic-node);
+  opacity:.43;
+}
+body .ces-slider-root .ces-knob {
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--thread) 62%,white),
+    0 0 0 1px var(--magic-end),0 0 7px var(--halo);
+}
+body .ces-slider-root .ces-track[data-eminence-power="1"] .ces-knob::after {
+  box-shadow:inset 0 0 0 1px #ffffff54,0 0 5px var(--thread);
+}
+body .ces-slider-root .eminence-resonance {
+  position:absolute;
+  inset:0;
+  width:100%;
+  height:100%;
+  pointer-events:none;
+  border-radius:999px;
+}
+@media (prefers-reduced-motion:reduce) {
+  body .ces-slider-root .eminence-resonance {display:none}
+}
+
+body .ces-track .eminence-max-flash {
+  display:none;
+  position:absolute;
+  pointer-events:none;
+  top:calc(50% - 28px);
+  left:calc(50% - 68px);
+  height:56px;
+  width:96px;
+  max-width:none;
+}
+@media (prefers-reduced-motion:no-preference) {
+  /* Both offsets use the knob's travel (track width minus its diameter). */
+  body .ces-track .ces-knob-motion {
+    translate:calc(var(--eminence-pull,0) * 100%) 0;
+  }
+  body .ces-track .ces-visuals {
+    clip-path:inset(0 calc(100% - var(--ces-fill-edge) - var(--eminence-pull,0) * (100% - 28px)) 0 0);
+  }
+  body .ces-track[data-eminence-power="4"] .eminence-max-flash {display:block}
+  body .ces-track .ces-knob::after {
+    transition:filter 65ms ease-out;
+  }
+  body .ces-track:active .ces-knob::after {
+    filter:brightness(1.25);
+  }
+}

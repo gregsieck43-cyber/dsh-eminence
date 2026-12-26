@@ -1,4 +1,4 @@
-    function installSilk(){
+    function createSilkBrush(){
 const counts=[2,6,13,23],{sin,cos,PI}=Math
 const palettes=[
 [['#ff5362','#dc173b','#970c28'],['#ee2745','#a50924','#460413'],['#bd102b','#680418','#1d0109'],['#88041b','#34000d','#060105']],
@@ -17,8 +17,8 @@ function color(root,n,light,pct){
  root.style.setProperty('--thread',light?['#c9f2ff','#c4d7ff','#d4bdff','#daacff'][n]:['#ffe0e6','#ff9aae','#ff5275','#da123c'][n])
  root.style.setProperty('--halo',light?colors[1]:'#d40027')
 }
-function spin(g,shots,x,n,t,light,count){
- const R=Math.random,low=n===0
+function spin(g,shots,x,n,t,light,count,weave){
+ const R=Math.random,low=n===0&&!weave
  const span=low?22:Math.max(8,x-14)
  function cast(seed){
   let life=.28+R()*.52,at=R()*.65
@@ -38,21 +38,32 @@ function spin(g,shots,x,n,t,light,count){
   let s=shots[j]
   if(t-s.birth>=s.life)s=shots[j]=cast(false)
   let p=(t-s.birth)/s.life,u=(low?3:0)+span*(s.at+p*s.travel)
+  const guide=weave?.(j,u,p)
+  if(guide)u+=guide.advance
   let tail=[],front=[]
   for(let m=0;m<=24;m++){
    let q=m/24,f=s.angle+s.sign*(q*s.twist-p*s.spin)
    let X=u+(q-.5)*s.len
    let Y=14+s.bend*(1-p)+sin(f)*s.radius*(1-.48*q)
+   if(guide)Y=guide.bend(X,Y)
    let b=s.width*(.43+.16*cos(f))*sin(PI*q)**.62
    front.push([X,Y-b]);tail.push([X,Y+b])
   }
   g.beginPath();for(let pt of front)g.lineTo(...pt);for(let pt of tail.reverse())g.lineTo(...pt)
-  g.fillStyle=j%4===0?(light?'#fffaff':'#ffb7c6'):ink
+  g.fillStyle=guide?.ink||(j%4===0?(light?'#fffaff':'#ffb7c6'):ink)
   g.globalAlpha=sin(PI*p)**.34;g.fill()
  }
  g.restore()
 }
 
+function reset(root){
+ for(const name of ['magic-start','magic-mid','magic-end','magic-node','thread','halo'])root.style.removeProperty('--'+name)
+}
+return {color,spin,reset,counts,interpolate}
+    }
+
+    function installSilk(){
+const {color,spin,reset,counts,interpolate}=createSilkBrush()
 const active=new Map(), reduced=matchMedia('(prefers-reduced-motion: reduce)')
 function attach(track){
  if(active.has(track))return
@@ -79,7 +90,7 @@ function attach(track){
  }
  active.set(track,()=>{
   cancelAnimationFrame(frame);canvas.remove();active.delete(track)
-  for(const name of ['magic-start','magic-mid','magic-end','magic-node','thread','halo'])root.style.removeProperty('--'+name)
+  reset(root)
  })
  frame=requestAnimationFrame(render)
 }
