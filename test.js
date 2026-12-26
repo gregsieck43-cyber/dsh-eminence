@@ -794,7 +794,7 @@ function chatWindow(initial){
   const active=new Set();
   const start=name=>()=>{active.add(name);return ()=>active.delete(name);};
   const install=Function('window','document','localStorage','installFish','installSilk','installLevels','zh','en',
-    read('appearance.js').replace('/* WALLPAPER */','{classic:"classic",silk:"silk",fish:"fish"}')+';return installAppearance'
+    read('appearance.js').replace('/* WALLPAPER */','{resonance:"resonance",classic:"classic",silk:"silk",fish:"fish"}')+';return installAppearance'
   )(window,document,{getItem:k=>store.get(k)},start('fish'),start('silk'),start('levels'),{},{});
   function change(id,mode,image){
     const key='dsh-eminence.look.v1.'+id;
@@ -810,6 +810,9 @@ function chatWindow(initial){
   change('fish','stock');
   assert(!active.has('fish'));
   assert.equal(styles[2].textContent,'');
+  change('effort','resonance');
+  assert(!active.has('silk')&&active.has('levels'));
+  assert.equal(styles[1].textContent,'resonance');
   change('effort','classic');
   assert(!active.has('silk')&&active.has('levels'));
   assert.equal(styles[1].textContent,'classic');
@@ -882,18 +885,148 @@ function chatWindow(initial){
   let plugin,overlay,cleanup;
   const window=new EventTarget();
   window.__ModuleLoader__={load:({factory})=>{plugin=factory(()=>({}));}};
-  const body={nodeType:1,querySelectorAll:()=>[],closest:()=>null,matches:()=>false,
-    setAttribute(){},removeAttribute(){}};
-  const document={body,querySelectorAll:()=>[],head:{append(){}},createElement:()=>({remove(){}})};
-  class Observer{observe(){} disconnect(){}}
-  new Function('window','document','localStorage','MutationObserver','matchMedia',read('client.js'))(
-    window,document,{getItem:()=>null},Observer,()=>({matches:false}));
+  const attached=new Set(),frames=new Map(),listeners=new Set(),observers=new Set(),styles=[];
+  const attrs=new Map([['aria-valuemax','4'],['aria-valuenow','1'],['aria-valuetext','Low']]);
+  const variables=new Map(),style={setProperty:(k,v)=>variables.set(k,v),removeProperty:k=>variables.delete(k)};
+  const motion={isConnected:true,style:{transform:'translateX(30%)'}};
+  const track={isConnected:true,style,clientWidth:216,clientHeight:28,
+    append:el=>attached.add(el),closest:()=>({style}),matches:()=>false,
+    getAttribute:k=>attrs.get(k),setAttribute:(k,v)=>attrs.set(k,v),removeAttribute:k=>attrs.delete(k),
+    querySelector:s=>s==='.ces-knob-motion'?motion:track};
+  const impacts=[];
+  track.animate=(frames,{duration})=>{
+    assert(frames.every(f=>/^translateX\(-?[01]px\)$|^translateX\(0\)$/.test(f.transform)));
+    impacts.push([frames[1].transform,duration]);
+    return {cancel(){}};
+  };
+  let dark=true,fills=0,sparks=0,lit=false,now=0,frameId=0,edge;
+  const body={nodeType:1,querySelectorAll:s=>s.includes('.ces-track')?[track]:[],closest:()=>null,
+    matches:()=>false,hasAttribute:()=>dark,setAttribute(){},removeAttribute(){}};
+  function canvas(){
+    const el={dataset:{},clientWidth:216,clientHeight:28,setAttribute(){},remove(){attached.delete(this);}};
+    const tip=()=>el.className==='eminence-max-flash';
+    const brush={save(){},restore(){},setTransform(){},getTransform:()=>({a:1}),
+      beginPath(){},moveTo(){},lineTo(){},rect(x,y,w){edge=x+w;},clip(){},arc(){},
+      createLinearGradient:()=>({addColorStop(){}}),
+      clearRect(){if(tip())lit=false;},
+      fill(){if(!tip())fills++;},stroke(){if(tip()){sparks++;lit=true;}}};
+    el.getContext=()=>brush;
+    return el;
+  }
+  const document={body,querySelectorAll:()=>[],head:{append:s=>styles.push(s)},
+    addEventListener:(k,fn)=>listeners.add(fn),removeEventListener:(k,fn)=>listeners.delete(fn),
+    createElement:tag=>tag==='canvas'?canvas():{remove(){}}};
+  let syncMotion,syncTheme;
+  class Observer{
+    constructor(fn){this.fn=fn;}
+    observe(el,options){
+      observers.add(this);
+      if(el===motion)syncMotion=this.fn;
+      if(el===body&&options?.attributeFilter?.includes('data-ds-dark-theme'))syncTheme=this.fn;
+    }
+    disconnect(){observers.delete(this);}
+  }
+  const key='dsh-eminence.look.v1.effort',store=new Map();
+  store.set(key,JSON.stringify({mode:'resonance'}));
+  const change=mode=>{
+    store.set(key,JSON.stringify({mode,image:'data:image/webp;base64,YWJj'}));
+    window.dispatchEvent(Object.assign(new Event('storage'),{key}));
+  };
+  const reduced=Object.assign(new EventTarget(),{matches:false});
+  new Function('window','document','localStorage','MutationObserver','matchMedia','ResizeObserver',
+    'requestAnimationFrame','cancelAnimationFrame','performance',read('client.js'))(
+    window,document,{getItem:k=>store.get(k)},Observer,()=>reduced,Observer,
+    fn=>{frames.set(++frameId,fn);return frameId;},id=>frames.delete(id),{now:()=>now});
   plugin.apply({
     effect(fn){if(fn.name==='installAppearance')cleanup=fn();},
     locale:{bind:()=>k=>k},
     slots:{inject:(key,fn)=>fn(),register:({name})=>{if(name==='shell.overlay')overlay=true;}}
   });
   assert(overlay);
+  const canvases=()=>Array.from(attached,c=>c.className??'silk');
+  assert.deepEqual(canvases(),['eminence-resonance','eminence-max-flash']);
+  assert(styles[1].textContent.includes('--eminence-pull'));
+  assert(attrs.has('data-eminence-power')&&listeners.size===1);
+  syncMotion();
+  assert(Number(variables.get('--eminence-pull'))<0);
+  assert.equal(motion.style.transform,'translateX(30%)');
+  assert.equal(impacts.length,0);
+
+  // Switch skins at Max, then drive the original slider's preview and
+  // position independently. Only an actual arrival can ignite the knob.
+  const select=(level,pct=level/4,steps=4)=>{
+    attrs.set('aria-valuetext',steps===100?'Auto':['Off','Low','Medium','High','Max'][level]);
+    attrs.set('aria-valuemax',String(steps));
+    attrs.set('aria-valuenow',String(steps===100?pct*100:level+steps-4));
+    motion.style.transform='translateX('+pct*100+'%)';
+    syncMotion();
+  };
+  const step=(ms=17)=>{
+    assert(frames.size<=1,'more than one slider render loop');
+    const batch=[...frames.values()];frames.clear();now+=ms;fills=0;
+    for(const fn of batch)fn(now);
+    return fills;
+  };
+  select(4);
+  change('classic');
+  change('resonance');
+  assert.deepEqual(canvases(),['eminence-resonance','eminence-max-flash']);
+  syncMotion();step();step(100);assert.equal(sparks,0);
+  const settled=level=>{select(level);step();return step(400);};
+  assert.equal(settled(0),0);
+  const low=settled(1),medium=settled(2),high=settled(3);
+  assert(low>0&&medium>low&&high>medium);
+  const before=impacts.length;
+  select(4,.84);step();step(100);select(3);step(300);assert.equal(sparks,0);
+  assert.equal(impacts.length,before);
+  select(4);step();step(120);assert(lit&&sparks>0);
+  step(140);assert(!lit,'resonance flash must clear at 260 ms');
+  assert.deepEqual(impacts.slice(before),[['translateX(1px)',260]]);
+  const once=sparks;
+  for(let i=0;i<360;i++)step();
+  assert(fills>high);
+  assert.equal(impacts.length,before+1);
+  const crimson=variables.get('--magic-start');
+  dark=false;syncTheme();step();step(120);
+  assert.notEqual(variables.get('--magic-start'),crimson);
+  document.hidden=true;listeners.forEach(fn=>fn());assert.equal(frames.size,0);
+  document.hidden=false;listeners.forEach(fn=>fn());step();step(120);
+  reduced.matches=true;reduced.dispatchEvent(new Event('change'));
+  assert.equal(settled(3)+settled(4),0);
+  reduced.matches=false;reduced.dispatchEvent(new Event('change'));step();step(120);
+  assert.equal(sparks,once);
+  select(0,.31,100);step();assert.equal(step(120),0);
+  assert(!variables.has('--eminence-pull'));
+  select(3,.72,3);step();step(120);assert(variables.has('--eminence-pull'));
+  const shown=.72+Number(variables.get('--eminence-pull'));
+  assert(Math.abs(edge-(14+shown*(track.clientWidth-28)))<.01,'silk clip missed the detent');
+  assert.equal(sparks,once);
+  console.log('PASS: resonance density, reversal, one Max burst, visibility and reduced motion');
+
+  reduced.matches=true;
+  change('silk');
+  assert.deepEqual(canvases(),['silk']);
+  assert(!variables.has('--eminence-pull'));
+  assert(!attrs.has('data-eminence-power')&&!listeners.size);
+  assert.equal(frames.size,1);
+  step();
+  assert(variables.has('--thread'));
+  change('classic');
+  assert(!attached.size&&!frames.size&&!variables.size);
+  assert(styles[1].textContent.includes('.ces-tick'));
+  change('stock');
+  assert.equal(styles[1].textContent,'');
+  change('custom');
+  assert(styles[1].textContent.includes('data:image/webp'));
+  assert(!attached.size&&!frames.size);
+  change('resonance');
+  assert.deepEqual(canvases(),['eminence-resonance','eminence-max-flash']);
+  change('overdrive');
+  assert.deepEqual(canvases(),['eminence-flow','eminence-max-flash']);
+  change('resonance');
+  assert.deepEqual(canvases(),['eminence-resonance','eminence-max-flash']);
   cleanup();
-  console.log('PASS: bundled appearance starts, registers overlay and unloads');
+  change('silk');
+  assert(!attached.size&&!frames.size&&!observers.size&&!listeners.size);
+  console.log('PASS: bundled overlay, six slider skins, cross-window switching and cleanup');
 }

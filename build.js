@@ -6,15 +6,18 @@ const core=read('core.js').replace(/^export /gm,'');
 const wallpaper=mode=>readFileSync(new URL('bg-'+mode+'-v3.webp',import.meta.url)).toString('base64');
 const whaleSkin=read('whale-skin.css').replace(/@(slime|demon)/g,(_,role)=>
   readFileSync(new URL('whale-'+role+'.webp',import.meta.url)).toString('base64'));
+const silk=read('circuit-slider.css');
 const css={
   base:read('background.css').replace('@light',wallpaper('light')).replace('@dark',wallpaper('dark')),
   overdrive:read('overdrive-slider.css'),
-  silk:read('circuit-slider.css'),classic:read('classic-slider.css'),fish:whaleSkin
+  resonance:silk+read('resonance.css'),
+  silk,classic:read('classic-slider.css'),fish:whaleSkin
 };
 const panel=read('panel.js')
   .replace('/* APPEARANCE */',()=>read('appearance.js'))
-  .replace('/* CIRCUIT FLOW */',()=>read('circuit-flow.js'))
   .replace('/* SLIDER SILK */',()=>read('slider-silk.js'))
+  .replace('/* CIRCUIT FLOW */',()=>read('circuit-flow.js'))
+  .replace('/* RESONANCE */',()=>read('resonance.js'))
   .replace('/* MIGRATION */',()=>read('migration.js'))
   .replace('/* INTRO */',()=>read('intro.js'))
   .replace('/* BLOOD MOON */',()=>read('blood-moon.js'))
